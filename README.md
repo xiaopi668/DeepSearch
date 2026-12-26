@@ -29,7 +29,7 @@
   `localStorage`，不同用户互不影响，站点运营者不承担任何 API 费用与密钥风险。
 - ✨ **细腻动效**：入场、列表 stagger、骨架屏、流式打字光标、抽屉、Toast 等，尊重
   `prefers-reduced-motion`。
-- 🧩 **Google 搜索式首页**：四色 DeepSearch 字标、688px 胶囊搜索框（左侧「+」高级搜索、
+- 🧩 **Google 搜索式首页**：单色 DeepSearch 字标、688px 胶囊搜索框（左侧「+」高级搜索、
   图片上传 / 以图搜图、AI 模式药丸、蓝色搜索按钮）、快捷 chips、搜索历史下拉、顶部导航与页脚。
 - 🌗 **明暗主题**：默认浅色（Google 白底），右上角一键切换深色，选择保存在
   浏览器 `localStorage`。

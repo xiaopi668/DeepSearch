@@ -7469,7 +7469,7 @@ body {
   display: none;
 }
 
-/* Google 四色字标 */
+/* Google 风格单色字标 */
 .logo-word {
   display: inline-flex;
   align-items: baseline;
@@ -7484,20 +7484,12 @@ body {
   display: inline-flex;
 }
 
-.logo-word__letter--blue {
-  color: #4285f4;
+.logo-word--gray {
+  color: var(--g-text);
 }
 
-.logo-word__letter--red {
-  color: #ea4335;
-}
-
-.logo-word__letter--yellow {
-  color: #fbbc05;
-}
-
-.logo-word__letter--green {
-  color: #34a853;
+.logo-word--blue {
+  color: var(--g-accent);
 }
 
 .logo-word--lg {

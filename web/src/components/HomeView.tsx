@@ -70,7 +70,7 @@ const historyItemVariants: Variants = {
 
 /**
  * Google 搜索首页式布局（映射为真实功能）：
- * 四色字标 + 688px 胶囊搜索框 + 快捷 chips + 搜索历史下拉 + 顶部导航与页脚。
+ * 单色字标 + 688px 胶囊搜索框 + 快捷 chips + 搜索历史下拉 + 顶部导航与页脚。
  */
 export function HomeView({
   theme,
