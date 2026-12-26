@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
-import { ImagePlus, Plus, Search, Sparkles, X } from 'lucide-react';
+import { Camera, ImagePlus, Plus, Search, X } from 'lucide-react';
 import { IMAGE_SEARCH_ACCEPT } from '../lib/imageSearch';
 import type { AiMode } from '../lib/types';
 import { classNames } from '../lib/utils';
+import { GoogleSparkle } from './GoogleSparkle';
 
 interface SearchBarProps {
   initialValue: string;
@@ -107,7 +108,9 @@ export function SearchBar({
     mode === 'web' &&
     aiMode !== undefined &&
     onToggleAiMode !== undefined;
-  const showImagesUpload = mode === 'images' && onImageFile !== undefined;
+  const canUpload = onImageFile !== undefined;
+  const showImagesUpload = mode === 'images' && canUpload;
+  const showWebLens = variant === 'hero' && mode === 'web' && canUpload;
   const showAdvancedPlus = variant === 'hero' && mode === 'web' && onAdvanced !== undefined;
   const placeholder =
     mode === 'images'
@@ -117,8 +120,8 @@ export function SearchBar({
           ? '补充关键词（可选）…'
           : '搜索图片…'
       : variant === 'hero'
-        ? '搜索网页，可用 site: 限定站点'
-        : '搜索网页…';
+        ? '搜索'
+        : '搜索';
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>): void => {
     const file = event.target.files?.[0];
@@ -154,9 +157,7 @@ export function SearchBar({
           ) : (
             <Search className="searchbar__icon" size={20} aria-hidden="true" />
           )
-        ) : (
-          <Search className="searchbar__icon" size={20} aria-hidden="true" />
-        )}
+        ) : null}
 
         <input
           ref={inputRef}
@@ -201,6 +202,19 @@ export function SearchBar({
           </button>
         ) : null}
 
+        {showWebLens ? (
+          <button
+            type="button"
+            className="searchbar__lens"
+            data-testid="web-lens-button"
+            aria-label="以图搜图"
+            title="以图搜图"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Camera size={20} aria-hidden="true" />
+          </button>
+        ) : null}
+
         {showAiPill ? (
           <button
             type="button"
@@ -210,11 +224,11 @@ export function SearchBar({
             )}
             data-testid="ai-mode-pill"
             aria-pressed={aiMode === 'auto'}
-            aria-label="AI 模式：开启后搜索完自动生成 AI 总结"
-            title="开启后搜索完自动生成 AI 总结"
+            aria-label="AI 模式：开启后搜索完自动生成 AI 概览"
+            title="开启后搜索完自动生成 AI 概览"
             onClick={onToggleAiMode}
           >
-            <Sparkles size={15} aria-hidden="true" />
+            <GoogleSparkle size={16} />
             AI 模式
           </button>
         ) : null}
@@ -234,13 +248,12 @@ export function SearchBar({
             className="searchbar__home-submit"
             data-testid="home-search-submit"
             aria-label="搜索"
-            disabled={value.trim().length === 0 && !allowEmptySubmit}
           >
             <Search size={20} aria-hidden="true" />
           </button>
         )}
       </div>
-      {showImagesUpload ? (
+      {canUpload ? (
         <input
           ref={fileInputRef}
           type="file"

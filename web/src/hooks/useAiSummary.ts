@@ -45,7 +45,7 @@ export interface UseAiSummaryResult {
   reset: () => void;
 }
 
-/** 管理 AI 总结的流式状态：开始 / 停止 / 重新生成 / 取消。 */
+/** 管理 AI 概览的流式状态：开始 / 停止 / 重新生成 / 取消。 */
 export function useAiSummary(options: UseAiSummaryOptions): UseAiSummaryResult {
   const [state, setState] = useState<AiSummaryState>(INITIAL_STATE);
   const abortRef = useRef<AbortController | null>(null);

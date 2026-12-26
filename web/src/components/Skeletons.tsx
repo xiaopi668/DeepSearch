@@ -39,7 +39,7 @@ export function ResultSkeletons({ count = 5 }: { count?: number }) {
   );
 }
 
-/** AI 总结首字之前的等待骨架。 */
+/** AI 概览首字之前的等待骨架。 */
 export function AiStreamingSkeleton() {
   return (
     <div className="ai-skeleton" aria-hidden="true">

@@ -4,7 +4,7 @@ export type AiModel = 'deepseek-flash' | 'deepseek-v4-pro';
 export type AiMode = 'manual' | 'auto';
 export type SearchKind = 'text' | 'text_to_image' | 'image_to_image';
 export type BackendStatus = 'unknown' | 'online' | 'offline';
-/** 界面主题：默认深色（Google Material Dark）。 */
+/** 界面主题：默认浅色（Google Search）。 */
 export type Theme = 'dark' | 'light';
 
 export interface AiSettings {
@@ -17,7 +17,7 @@ export interface AiSettings {
 export const DEFAULT_SETTINGS: AiSettings = {
   model: 'deepseek-flash',
   thinking: false,
-  aiMode: 'manual',
+  aiMode: 'auto',
   count: 10,
 };
 

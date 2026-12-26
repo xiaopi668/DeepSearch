@@ -14,7 +14,7 @@ interface InfoDialogProps {
   className?: string;
 }
 
-/** 首页「更多」菜单里的小型信息弹窗（键盘快捷键 / 关于），沿用 Material 深色样式。 */
+/** 首页「更多」菜单里的小型信息弹窗（键盘快捷键 / 关于），使用 Google 白底弹窗样式。 */
 export function InfoDialog({ open, title, onClose, children, testId, className }: InfoDialogProps) {
   const reduce = useReducedMotion();
   const panelRef = useRef<HTMLDivElement>(null);

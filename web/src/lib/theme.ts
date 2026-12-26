@@ -6,13 +6,13 @@ import {
 } from '@material/material-color-utilities';
 import type { Theme } from './types';
 
-/** Material You 默认种子色（Material 3 基线紫）。 */
-export const DEFAULT_THEME_SEED = '#6750a4';
+/** 默认种子色：Google 蓝。 */
+export const DEFAULT_THEME_SEED = '#0b57d0';
 
 /** 可选主题色：Material You 用单一来源色生成整套动态色板。 */
 export const MATERIAL_SEEDS: ReadonlyArray<{ id: string; name: string; color: string }> = [
-  { id: 'purple', name: 'Material You', color: DEFAULT_THEME_SEED },
-  { id: 'blue', name: '深海蓝', color: '#0b57d0' },
+  { id: 'google', name: 'Google 蓝', color: DEFAULT_THEME_SEED },
+  { id: 'purple', name: 'Material You 紫', color: '#6750a4' },
   { id: 'green', name: '森屿绿', color: '#386a20' },
   { id: 'orange', name: '暖沙橙', color: '#8b5000' },
   { id: 'pink', name: '玫瑰粉', color: '#984061' },
@@ -38,6 +38,8 @@ export function applyMaterialYou(seed: string, mode: Theme): { surface: string }
   const source = Hct.fromInt(argbFromHex(normalizeThemeSeed(seed)));
   const scheme = new SchemeTonalSpot(source, mode === 'dark', 0);
 
+  // 强调色角色保持 Material You 动态色；Google 搜索风格的中性色由 CSS token 提供，
+  // 因此不再把 surface / outline 等中性角色写成内联变量，避免覆盖页面风格。
   const roles: Record<string, number> = {
     primary: scheme.primary,
     onPrimary: scheme.onPrimary,
@@ -55,22 +57,6 @@ export function applyMaterialYou(seed: string, mode: Theme): { surface: string }
     onError: scheme.onError,
     errorContainer: scheme.errorContainer,
     onErrorContainer: scheme.onErrorContainer,
-    background: scheme.background,
-    onBackground: scheme.onBackground,
-    surface: scheme.surface,
-    onSurface: scheme.onSurface,
-    surfaceVariant: scheme.surfaceVariant,
-    onSurfaceVariant: scheme.onSurfaceVariant,
-    surfaceContainerLowest: scheme.surfaceContainerLowest,
-    surfaceContainerLow: scheme.surfaceContainerLow,
-    surfaceContainer: scheme.surfaceContainer,
-    surfaceContainerHigh: scheme.surfaceContainerHigh,
-    surfaceContainerHighest: scheme.surfaceContainerHighest,
-    outline: scheme.outline,
-    outlineVariant: scheme.outlineVariant,
-    inverseSurface: scheme.inverseSurface,
-    inverseOnSurface: scheme.inverseOnSurface,
-    inversePrimary: scheme.inversePrimary,
   };
 
   const root = document.documentElement;
@@ -96,7 +82,7 @@ export function applyMaterialYou(seed: string, mode: Theme): { surface: string }
     }
   }
 
-  return { surface: hexFromArgb(scheme.surface) };
+  return { surface: mode === 'dark' ? '#202124' : '#ffffff' };
 }
 
 /**

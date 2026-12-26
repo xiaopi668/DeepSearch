@@ -109,7 +109,7 @@ function processFrame(frame: string, handlers: SummaryStreamHandlers): string | 
     case 'error': {
       const record = parseJsonRecord(data);
       const code = readString(record, 'code', 'upstream_error');
-      const message = readString(record, 'message', 'AI 总结生成失败，请重试。');
+      const message = readString(record, 'message', 'AI 概览生成失败，请重试。');
       throw new ApiError(code, 0, message, readString(record, 'requestId') || null);
     }
     default:
@@ -169,14 +169,14 @@ export async function summarizeStream(options: SummarizeStreamOptions): Promise<
       throw new ApiError(
         readString(body, 'code', 'invalid_response'),
         response.status,
-        readString(body, 'message', 'AI 总结服务返回异常，请稍后重试。'),
+        readString(body, 'message', 'AI 概览服务返回异常，请稍后重试。'),
         readString(body, 'requestId') || response.headers.get('x-request-id'),
       );
     }
     throw new ApiError(
       'invalid_response',
       response.status,
-      'AI 总结服务返回了非预期格式，请稍后重试。',
+      'AI 概览服务返回了非预期格式，请稍后重试。',
       response.headers.get('x-request-id'),
     );
   }
@@ -186,7 +186,7 @@ export async function summarizeStream(options: SummarizeStreamOptions): Promise<
     throw new ApiError(
       'invalid_response',
       response.status,
-      'AI 总结服务未返回可读取的数据流。',
+      'AI 概览服务未返回可读取的数据流。',
       response.headers.get('x-request-id'),
     );
   }
@@ -239,7 +239,7 @@ export async function summarizeStream(options: SummarizeStreamOptions): Promise<
   throw new ApiError(
     'stream_interrupted',
     0,
-    'AI 总结连接意外中断，请点击重试。',
+    'AI 概览连接意外中断，请点击重试。',
     response.headers.get('x-request-id'),
   );
 }

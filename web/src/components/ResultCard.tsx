@@ -2,15 +2,14 @@ import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import type { Variants } from 'framer-motion';
 import { ChevronDown, ChevronUp, ExternalLink, FileText } from 'lucide-react';
-import { breadcrumbOf, formatDate, formatRerankScore, siteNameOf } from '../lib/format';
+import { breadcrumbOf, formatDate, siteNameOf } from '../lib/format';
 import type { SearchResult } from '../lib/types';
 import { classNames } from '../lib/utils';
-import { Button } from './Button';
 import { SiteIcon } from './SiteIcon';
 
 const resultVariants: Variants = {
-  hidden: { opacity: 0, y: 18, scale: 0.985 },
-  show: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.42, ease: 'easeOut' } },
+  hidden: { opacity: 0, y: 8 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.24, ease: 'easeOut' } },
 };
 
 interface ResultCardProps {
@@ -26,7 +25,6 @@ export function ResultCard({ result, index, onOpenFetch }: ResultCardProps) {
 
   const siteName = siteNameOf(result);
   const date = formatDate(result.date);
-  const rerankScore = formatRerankScore(result.rerankScore);
   const summaryText = result.summary.trim();
   const snippetText = result.snippet.trim();
   const hasSummary = summaryText.length > 0 && summaryText !== snippetText;
@@ -36,27 +34,22 @@ export function ResultCard({ result, index, onOpenFetch }: ResultCardProps) {
   const snippetId = `result-snippet-${index}`;
   const metaItems: string[] = [];
   if (date) metaItems.push(date);
-  if (result.authority >= 3) metaItems.push('高权威');
-  if (rerankScore) metaItems.push(`相关度 ${rerankScore}`);
 
   return (
     <motion.article
       className="serp-result"
       data-testid="result-card"
       variants={resultVariants}
-      transition={{ duration: reduce ? 0 : 0.42, ease: 'easeOut' }}
-      whileHover={
-        reduce
-          ? undefined
-          : { y: -4, scale: 1.004, transition: { duration: 0.22, ease: 'easeOut' } }
-      }
+      transition={{ duration: reduce ? 0 : 0.24, ease: 'easeOut' }}
       aria-labelledby={`result-title-${index}`}
     >
       <div className="serp-result__source">
-        <SiteIcon src={result.siteIcon} name={siteName} size={16} className="serp-result__icon" />
-        <span className="serp-result__site">{siteName}</span>
-        <span className="serp-result__breadcrumb" title={result.url}>
-          {breadcrumbOf(result.url)}
+        <SiteIcon src={result.siteIcon} name={siteName} size={24} className="serp-result__icon" />
+        <span className="serp-result__site-wrap">
+          <span className="serp-result__site">{siteName}</span>
+          <span className="serp-result__breadcrumb" title={result.url}>
+            {breadcrumbOf(result.url)}
+          </span>
         </span>
       </div>
 
@@ -124,15 +117,15 @@ export function ResultCard({ result, index, onOpenFetch }: ResultCardProps) {
       ) : null}
 
       <div className="serp-result__actions">
-        <Button
-          variant="quiet"
+        <button
+          type="button"
           className="serp-result__action"
           data-testid="fetch-button"
           onClick={() => onOpenFetch(result)}
         >
           <FileText size={14} aria-hidden="true" />
           查看正文
-        </Button>
+        </button>
         <a
           className="serp-result__action serp-result__action--link"
           href={result.url}

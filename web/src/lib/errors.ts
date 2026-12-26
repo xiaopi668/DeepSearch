@@ -78,7 +78,7 @@ export function describeError(error: unknown): ErrorDescription {
         '后端服务似乎未启动或网络已断开，请确认 DeepSearch 服务运行后重试。',
       );
     case 'stream_interrupted':
-      return withRetry('AI 总结中断', '与本站的流式连接中断了，请点击重试。');
+      return withRetry('AI 概览中断', '与本站的流式连接中断了，请点击重试。');
     case 'invalid_response':
       return withRetry('服务返回异常', '本站服务返回了无法识别的数据，请稍后重试。');
     case 'aborted':

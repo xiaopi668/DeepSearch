@@ -13,6 +13,7 @@ import {
   LoaderCircle,
   Moon,
   Settings,
+  SlidersHorizontal,
   Sun,
   Trash2,
   X,
@@ -27,6 +28,7 @@ import { classNames } from '../lib/utils';
 import { ImageQueryPreview } from './ImageQueryPreview';
 import { ImageRegionDialog } from './ImageRegionDialog';
 import { InfoDialog } from './InfoDialog';
+import { GoogleSparkle } from './GoogleSparkle';
 import { Logo } from './Logo';
 import { SearchBar } from './SearchBar';
 import { ThemeToggle } from './ThemeToggle';
@@ -67,9 +69,8 @@ const historyItemVariants: Variants = {
 };
 
 /**
- * Google 深色首页式布局（映射为真实功能）：
- * 顶栏快捷链接 + 更多菜单 + 设置药丸；主区只保留白色字标与宽搜索框
- * （左侧高级搜索、右侧清除 X + AI 模式药丸 + 放大镜提交），搜索框下方无其他内容。
+ * Google 搜索首页式布局（映射为真实功能）：
+ * 四色字标 + 688px 胶囊搜索框 + 快捷 chips + 搜索历史下拉 + 顶部导航与页脚。
  */
 export function HomeView({
   theme,
@@ -156,12 +157,14 @@ export function HomeView({
 
   const handleModeChange = (next: 'web' | 'images'): void => {
     setMode(next);
+    setSearchActive(false);
     setCropOpen(false);
   };
 
   const handleImageFile = useCallback(
     async (file: File): Promise<void> => {
       setMode('images');
+      setSearchActive(false);
       const job = imageJobRef.current + 1;
       imageJobRef.current = job;
       setImageBusy(true);
@@ -388,37 +391,6 @@ export function HomeView({
 
           <motion.div
             variants={itemVariants}
-            className="home-modebar"
-            role="group"
-            aria-label="搜索类型"
-          >
-            <button
-              type="button"
-              className={classNames('home-modebar__item', mode === 'web' && 'home-modebar__item--active')}
-              data-testid="home-mode-web"
-              aria-pressed={mode === 'web'}
-              onClick={() => handleModeChange('web')}
-            >
-              <Globe size={16} aria-hidden="true" />
-              网页
-            </button>
-            <button
-              type="button"
-              className={classNames(
-                'home-modebar__item',
-                mode === 'images' && 'home-modebar__item--active',
-              )}
-              data-testid="home-mode-images"
-              aria-pressed={mode === 'images'}
-              onClick={() => handleModeChange('images')}
-            >
-              <ImageIcon size={16} aria-hidden="true" />
-              图片
-            </button>
-          </motion.div>
-
-          <motion.div
-            variants={itemVariants}
             className={classNames('home-search', dropActive && 'home-search--dragover')}
             onFocus={handleSearchFocus}
             onBlur={handleSearchBlur}
@@ -562,8 +534,90 @@ export function HomeView({
               ) : null}
             </AnimatePresence>
           </motion.div>
+
+          <motion.div
+            variants={itemVariants}
+            className="home-chips"
+            role="group"
+            aria-label="快捷入口"
+          >
+            <button
+              type="button"
+              className={classNames('home-chip', mode === 'web' && 'home-chip--active')}
+              data-testid="home-mode-web"
+              aria-pressed={mode === 'web'}
+              onClick={() => handleModeChange('web')}
+            >
+              <Globe size={16} aria-hidden="true" />
+              网页
+            </button>
+            <button
+              type="button"
+              className={classNames('home-chip', mode === 'images' && 'home-chip--active')}
+              data-testid="home-mode-images"
+              aria-pressed={mode === 'images'}
+              onClick={() => handleModeChange('images')}
+            >
+              <ImageIcon size={16} aria-hidden="true" />
+              图片
+            </button>
+            <button
+              type="button"
+              className={classNames('home-chip', aiMode === 'auto' && 'home-chip--active')}
+              data-testid="home-chip-ai"
+              aria-pressed={aiMode === 'auto'}
+              onClick={onToggleAiMode}
+            >
+              <GoogleSparkle size={16} />
+              AI 模式
+            </button>
+            <button
+              type="button"
+              className="home-chip"
+              data-testid="home-chip-advanced"
+              onClick={onAdvanced}
+            >
+              <SlidersHorizontal size={16} aria-hidden="true" />
+              高级搜索
+            </button>
+          </motion.div>
         </motion.div>
       </main>
+
+      <footer className="home-footer" aria-label="页脚">
+        <div className="home-footer__inner">
+          <div className="home-footer__links">
+            <button
+              type="button"
+              className="home-footer__link"
+              onClick={() => openInfoDialog('about')}
+            >
+              关于 DeepSearch
+            </button>
+            <button type="button" className="home-footer__link" onClick={onOpenSettings}>
+              设置
+            </button>
+            <button
+              type="button"
+              className="home-footer__link"
+              onClick={() => openInfoDialog('shortcuts')}
+            >
+              键盘快捷键
+            </button>
+          </div>
+          <div className="home-footer__links home-footer__links--right">
+            <a
+              className="home-footer__link"
+              href="https://github.com/xiaopi668/DeepSearch"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub
+            </a>
+            <span className="home-footer__note">由 DeepSeek Search API 提供</span>
+          </div>
+        </div>
+      </footer>
 
       <InfoDialog
         open={infoDialog === 'shortcuts'}

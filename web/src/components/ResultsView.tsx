@@ -20,6 +20,7 @@ import { AiSummaryCard } from './AiSummaryCard';
 import { Button } from './Button';
 import { ErrorCard } from './ErrorCard';
 import { FetchDrawer } from './FetchDrawer';
+import { GoogleSparkle } from './GoogleSparkle';
 import { KeyNotice } from './KeyNotice';
 import { Logo } from './Logo';
 import { ResultCard } from './ResultCard';
@@ -91,7 +92,7 @@ export function ResultsView({
   const autoRunRef = useRef<string | null>(null);
   const aiRef = useRef<HTMLDivElement>(null);
 
-  // 滚动后压缩 header，让液态玻璃层从“浮起”过渡到“贴顶”。
+  // 滚动后给 sticky Google header 增加阴影。
   useEffect(() => {
     const handleScroll = (): void => setScrolled(window.scrollY > 6);
     handleScroll();
@@ -144,7 +145,7 @@ export function ResultsView({
     return () => controller.abort();
   }, [trimmedQuery, count, reloadToken, retryToken, apiKey, accessToken, resetAi]);
 
-  // 自动模式：搜索成功后自动生成一次 AI 总结（同一请求只触发一次）。
+  // 自动模式：搜索成功后自动生成一次 AI 概览（同一请求只触发一次）。
   useEffect(() => {
     if (searchState.status !== 'success') return;
     if (searchState.data.results.length === 0) return;
@@ -235,6 +236,17 @@ export function ResultsView({
           <nav className="serp-tabs" aria-label="结果分类">
             <button
               type="button"
+              className={classNames('serp-tab', 'serp-tab--ai', activeTab === 'ai' && 'serp-tab--active')}
+              aria-current={activeTab === 'ai' ? 'page' : undefined}
+              data-testid="tab-ai"
+              onClick={handleAiTab}
+              disabled={!showAiCard}
+            >
+              <GoogleSparkle size={16} className="serp-tab__sparkle" />
+              AI 概览
+            </button>
+            <button
+              type="button"
               className={classNames('serp-tab', activeTab === 'all' && 'serp-tab--active')}
               aria-current={activeTab === 'all' ? 'page' : undefined}
               onClick={handleAllTab}
@@ -248,15 +260,6 @@ export function ResultsView({
               onClick={() => onSearchImages(trimmedQuery, count)}
             >
               图片
-            </button>
-            <button
-              type="button"
-              className={classNames('serp-tab', activeTab === 'ai' && 'serp-tab--active')}
-              aria-current={activeTab === 'ai' ? 'page' : undefined}
-              onClick={handleAiTab}
-              disabled={!showAiCard}
-            >
-              AI 总结
             </button>
             <button
               type="button"
@@ -280,18 +283,6 @@ export function ResultsView({
               </p>
             ) : null}
 
-            {searchState.status === 'success' ? (
-              <>
-                <h1 className="visually-hidden">“{trimmedQuery}” 的搜索结果</h1>
-                <p className="serp-stats__text">
-                  找到约 {formatNumber(searchState.data.meta.count)} 条结果
-                  {formatTook(searchState.data.meta.tookMs)
-                    ? `（用时 ${formatTook(searchState.data.meta.tookMs)}）`
-                    : ''}
-                </p>
-              </>
-            ) : null}
-
             {searchState.status === 'error' ? (
               <h1 className="visually-hidden">“{trimmedQuery}” 的搜索结果</h1>
             ) : null}
@@ -305,12 +296,25 @@ export function ResultsView({
             <div className="serp-ai" ref={aiRef}>
               <AiSummaryCard
                 state={ai.state}
+                sources={results}
                 aiEnabled={aiEnabled}
                 thinking={settings.thinking}
                 onGenerate={handleGenerate}
                 onStop={ai.stop}
                 onOpenSettings={onOpenSettings}
               />
+            </div>
+          ) : null}
+
+          {searchState.status === 'success' ? (
+            <div className="serp-stats serp-stats--below-ai" aria-live="polite">
+              <h1 className="visually-hidden">“{trimmedQuery}” 的搜索结果</h1>
+              <p className="serp-stats__text">
+                找到约 {formatNumber(searchState.data.meta.count)} 条结果
+                {formatTook(searchState.data.meta.tookMs)
+                  ? `（用时 ${formatTook(searchState.data.meta.tookMs)}）`
+                  : ''}
+              </p>
             </div>
           ) : null}
 

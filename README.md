@@ -1,9 +1,9 @@
 # DeepSearch
 
-一个可以直接部署到服务器的网页搜索引擎：界面是 Google Material You 风格搜索页（默认深色，
-可切换浅色），检索结果来自
+一个可以直接部署到服务器的网页搜索引擎：界面按 Google 搜索首页与 SERP 重构（默认浅色，
+可切换深色），检索结果来自
 **DeepSeek 官方 Search API**（`POST /v1/tools/search`），支持网页搜索、图片搜索
-（以文搜图 / 以图搜图）、正文抓取（`/v1/tools/fetch`）与可选的 AI 总结回答（`/chat/completions`）。
+（以文搜图 / 以图搜图）、正文抓取（`/v1/tools/fetch`）与可选的 AI 概览回答（`/chat/completions`）。
 
 > **为什么需要后端？** DeepSeek API 不允许浏览器跨域直连，且 API Key 不应出现在前端请求里。
 > 本项目的 Node 服务只做一层薄代理：访客自己的 Key 仅随请求头透传给 DeepSeek，服务端不保存。
@@ -20,24 +20,27 @@
 - 🧭 **普通 / 高级搜索**：普通搜索即输即搜；高级搜索页可图形化选择
   `site:`、排除站点、语言、发布时间、精确短语、排除词、结果条数等参数，实时预览生成的查询语法
   （含 128 字符上限校验），提交后复用普通结果页。
-- 🤖 **AI 总结**：把前 N 条结果交给 `deepseek-flash` 汇总成带 `[编号]` 引用的中文回答；
-  手动 / 自动两种触发模式，SSE 流式输出、可随时停止。
+- 🤖 **AI 概览（Google AI Overviews 式）**：把前 N 条结果交给 `deepseek-flash` 汇总成带
+  `[编号]` 引用的中文回答；正文中的引用渲染为可点击来源胶囊，右侧展示浅蓝灰来源面板
+  （支持「显示全部来源」）；提供喜欢 / 不喜欢、复制、重新生成等反馈控件。手动 / 自动两种触发模式，
+  SSE 流式输出、可随时停止；新用户默认开启「AI 模式」自动生成，可在首页药丸或设置中改为手动。
 - 📄 **正文阅读**：点击「查看正文」调用 Fetch API 拉取网页 Markdown，在右侧抽屉内阅读，无需跳出。
 - 🔑 **访客自带 Key（BYOK）**：每个访客在网页设置里填自己的 DeepSeek API Key，保存在浏览器
   `localStorage`，不同用户互不影响，站点运营者不承担任何 API 费用与密钥风险。
 - ✨ **细腻动效**：入场、列表 stagger、骨架屏、流式打字光标、抽屉、Toast 等，尊重
   `prefers-reduced-motion`。
-- 🧩 **Material You 式首页**：顶栏入口（高级搜索 / 更多菜单 / 设置药丸 / 主题切换）、宽搜索框
-  内嵌「AI 模式」开关（开启后搜索完自动生成总结）、左侧「+」直达高级搜索。
-- 🌗 **明暗主题**：默认 Material You 深色主题，右上角一键切换浅色，选择保存在
+- 🧩 **Google 搜索式首页**：四色 DeepSearch 字标、688px 胶囊搜索框（左侧「+」高级搜索、
+  图片上传 / 以图搜图、AI 模式药丸、蓝色搜索按钮）、快捷 chips、搜索历史下拉、顶部导航与页脚。
+- 🌗 **明暗主题**：默认浅色（Google 白底），右上角一键切换深色，选择保存在
   浏览器 `localStorage`。
-- 🎨 **Material You 动态配色**：设置里选择来源色、自定义颜色或上传图片取色，
-  使用 Android 12/13 的 `SchemeTonalSpot` 算法实时生成 5 个 tonal palettes / 65 个颜色角色。
+- 🎨 **Material You 动态强调色**：设置里选择来源色、自定义颜色或上传图片取色，
+  使用 `SchemeTonalSpot` 算法生成动态强调色与 5 个 tonal palettes / 65 个颜色角色；
+  Google 搜索风格的中性表面保持白 / 深灰，不会被动态色覆盖。
 - 🐳 **可部署**：Docker / docker compose / systemd / 直接 `node` 四种运行方式。
 
 ## 界面预览
 
-| 首页 | 搜索结果 + AI 总结 |
+| 首页 | 搜索结果 + AI 概览 |
 | --- | --- |
 | ![首页](screenshots/01-home.png) | ![搜索结果](screenshots/03-ai-summary.png) |
 
@@ -75,7 +78,7 @@ DeepSearch/
 │  ├─ deepseek.mjs         # DeepSeek API 客户端（超时/重试/SSE 解析）
 │  ├─ config.mjs           # 环境变量与 .env 加载
 │  ├─ validation.mjs       # 请求校验
-│  ├─ prompt.mjs           # AI 总结 Prompt 构造
+│  ├─ prompt.mjs           # AI 概览 Prompt 构造
 │  ├─ rate-limit.mjs       # 按 IP 滑动窗口限流
 │  ├─ errors.mjs           # 统一错误与上游状态码映射
 │  └─ logger.mjs           # 脱敏日志
@@ -176,7 +179,7 @@ location / {
   proxy_set_header Host $host;
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   proxy_set_header X-Forwarded-Proto $scheme;
-  proxy_buffering off;          # AI 总结是 SSE，必须关闭缓冲
+  proxy_buffering off;          # AI 概览是 SSE，必须关闭缓冲
   proxy_read_timeout 300s;
 }
 ```
@@ -217,7 +220,7 @@ location / {
 ## 费用说明
 
 - Search / Fetch：**每 1000 次成功请求 5 元**；失败请求、空结果不计费。
-- AI 总结按 `deepseek-flash` token 计费（输入约 1 元/百万 tokens 起，输出约 4 元/百万 tokens 起，
+- AI 概览按 `deepseek-flash` token 计费（输入约 1 元/百万 tokens 起，输出约 4 元/百万 tokens 起，
   空闲时段减半），一次总结通常只有几百 tokens。
 - 费用由访客自己的 DeepSeek 账户承担，站点运营者无需垫付。
 
@@ -232,7 +235,7 @@ location / {
 | POST | `/api/search` | 网页搜索 |
 | POST | `/api/image-search` | 图片搜索（以文搜图 / 以图搜图） |
 | POST | `/api/fetch` | 抓取网页 Markdown 正文 |
-| POST | `/api/summarize` | AI 总结（SSE 流式） |
+| POST | `/api/summarize` | AI 概览（SSE 流式） |
 
 ## 测试与验证
 

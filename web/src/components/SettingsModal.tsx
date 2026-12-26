@@ -392,7 +392,7 @@ export function SettingsModal({
 
               <section className="m-section" aria-labelledby="settings-ai-heading">
                 <h3 id="settings-ai-heading" className="m-section__title">
-                  AI 总结设置
+                  AI 概览设置
                 </h3>
 
                 <fieldset className="m-fieldset">
@@ -410,7 +410,7 @@ export function SettingsModal({
                     <span className="m-radio-row__text">
                       <span className="m-radio-row__label">手动</span>
                       <span className="m-radio-row__desc">
-                        搜索后不自动生成，点击「AI 总结」按钮时才请求
+                        搜索后不自动生成，点击「AI 概览」中的生成按钮时才请求
                       </span>
                     </span>
                   </label>
@@ -426,7 +426,7 @@ export function SettingsModal({
                     <span className="m-radio" aria-hidden="true" />
                     <span className="m-radio-row__text">
                       <span className="m-radio-row__label">自动</span>
-                      <span className="m-radio-row__desc">每次搜索成功后自动生成 AI 总结</span>
+                      <span className="m-radio-row__desc">每次搜索成功后自动生成 AI 概览</span>
                     </span>
                   </label>
                 </fieldset>
@@ -496,10 +496,11 @@ export function SettingsModal({
 
               <section className="m-section" aria-labelledby="settings-theme-heading">
                 <h3 id="settings-theme-heading" className="m-section__title">
-                  Material You 主题色
+                  Material You 强调色
                 </h3>
                 <p className="m-hint">
-                  从一个来源色生成整套动态色板（主色、容器色、表面色与强调色），这是 Material You 的核心。
+                  来源色会按 Material You 的 SchemeTonalSpot 算法生成动态强调色（并暴露 65 个 tonal
+                  角色）；Google 搜索风格的中性表面保持白底 / 深灰底。
                 </p>
 
                 <div className="m-seed-grid" role="group" aria-label="主题色">

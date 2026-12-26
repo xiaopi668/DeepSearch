@@ -193,9 +193,9 @@ export function markWelcomeSeen(): void {
   setRaw(STORAGE_KEYS.welcomeSeen, '1');
 }
 
-/** 主题：默认深色；非法/缺失值回退 dark。 */
+/** 主题：默认浅色；非法/缺失值回退 light。 */
 export function loadTheme(): Theme {
-  return getRaw(STORAGE_KEYS.theme) === 'light' ? 'light' : 'dark';
+  return getRaw(STORAGE_KEYS.theme) === 'dark' ? 'dark' : 'light';
 }
 
 export function saveTheme(theme: Theme): void {

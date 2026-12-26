@@ -102,12 +102,12 @@ function AppShell() {
   const welcomeCheckedRef = useRef(false);
 
   // 主题：同步 <html data-theme> 与 meta theme-color。
-  // index.html 静态 data-theme="dark" 兜底首屏；useLayoutEffect 在绘制前应用已存主题，避免闪烁。
+  // index.html 静态 data-theme="light" 兜底首屏；useLayoutEffect 在绘制前应用已存主题，避免闪烁。
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
-    const { surface } = applyMaterialYou(themeSeed, theme);
+    applyMaterialYou(themeSeed, theme);
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-    if (meta) meta.content = surface;
+    if (meta) meta.content = theme === 'dark' ? '#202124' : '#ffffff';
   }, [theme, themeSeed]);
 
   const handleChangeThemeSeed = useCallback((seed: string): void => {
@@ -361,7 +361,7 @@ function AppShell() {
     setApiKey('');
     setAccessToken('');
     setSettings({ ...DEFAULT_SETTINGS });
-    setTheme('dark');
+    setTheme('light');
     setThemeSeed(DEFAULT_THEME_SEED);
     setQueryImage(null);
     setSettingsOpen(false);
