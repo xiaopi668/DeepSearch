@@ -56,6 +56,7 @@ interface ResultsViewProps {
   onHome: () => void;
   onOpenSettings: () => void;
   onAdvanced: () => void;
+  onSearchImages: (query: string, count: number) => void;
 }
 
 function preferredScrollBehavior(): ScrollBehavior {
@@ -78,6 +79,7 @@ export function ResultsView({
   onHome,
   onOpenSettings,
   onAdvanced,
+  onSearchImages,
 }: ResultsViewProps) {
   const trimmedQuery = query.trim();
   const [searchState, setSearchState] = useState<SearchState>({ status: 'loading' });
@@ -238,6 +240,14 @@ export function ResultsView({
               onClick={handleAllTab}
             >
               全部
+            </button>
+            <button
+              type="button"
+              className="serp-tab"
+              data-testid="tab-images"
+              onClick={() => onSearchImages(trimmedQuery, count)}
+            >
+              图片
             </button>
             <button
               type="button"

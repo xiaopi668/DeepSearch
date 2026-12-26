@@ -128,11 +128,11 @@ export function hangingFetch() {
 
 /**
  * 构造可注入 createApp 的桩客户端。
- * handlers: { validateKey, search, fetchPage, chatStream }，
+ * handlers: { validateKey, search, searchImages, fetchPage, chatStream }，
  * chatStream 返回数组或异步生成器（元素为契约事件对象）。
  */
 export function createStubClient(handlers = {}) {
-  const calls = { validateKey: [], search: [], fetchPage: [], chatStream: [] };
+  const calls = { validateKey: [], search: [], searchImages: [], fetchPage: [], chatStream: [] };
   return {
     calls,
     async validateKey(apiKey, options = {}) {
@@ -149,6 +149,11 @@ export function createStubClient(handlers = {}) {
       calls.search.push({ apiKey, params, options });
       if (handlers.search) return handlers.search(apiKey, params, options);
       return { results: [], tookMs: 5 };
+    },
+    async searchImages(apiKey, params, options = {}) {
+      calls.searchImages.push({ apiKey, params, options });
+      if (handlers.searchImages) return handlers.searchImages(apiKey, params, options);
+      return { type: params.type, results: [], tookMs: 5 };
     },
     async fetchPage(apiKey, url, options = {}) {
       calls.fetchPage.push({ apiKey, url, options });

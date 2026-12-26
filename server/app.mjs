@@ -37,6 +37,7 @@ import { createRateLimiters } from './rate-limit.mjs';
 import {
   extractApiKey,
   validateFetchBody,
+  validateImageSearchBody,
   validateSearchBody,
   validateSummarizeBody,
 } from './validation.mjs';
@@ -89,7 +90,7 @@ function buildHealthPayload(config) {
     ok: true,
     name: config.name,
     version: config.version,
-    features: { search: true, fetch: true, ai: true },
+    features: { search: true, imageSearch: true, fetch: true, ai: true },
     auth: { accessTokenRequired: Boolean(config.accessToken) },
     limits: { count: { min: COUNT_LIMIT.min, max: COUNT_LIMIT.max, default: COUNT_LIMIT.default } },
     upstream: config.deepseekBaseUrl,
@@ -216,7 +217,12 @@ export function createApp(options = {}) {
 
   /* ------------------------------ body 解析 ----------------------------- */
 
-  app.use(express.json({ limit: config.maxBodyBytes }));
+  const jsonBody = express.json({ limit: config.maxBodyBytes });
+  // 图片搜索需要更大的上传体积，且要在鉴权后解析，因此单独跳过全局 parser
+  app.use((req, res, next) => {
+    if (req.path.replace(/\/+$/, '') === '/api/image-search') return next();
+    jsonBody(req, res, next);
+  });
 
   /* ------------------------------- 鉴权/限流 ---------------------------- */
 
@@ -263,6 +269,7 @@ export function createApp(options = {}) {
     const params = validateSearchBody(req.body);
     const { results, tookMs } = await client.search(req.apiKey, params, { signal: upstreamSignal(res) });
     res.status(200).json({
+      type: 'text',
       results,
       meta: {
         query: params.query,
@@ -271,6 +278,29 @@ export function createApp(options = {}) {
       },
     });
   });
+
+  // POST /api/image-search：以文搜图 / 以图搜图（图片上传需更大的请求体上限）
+  app.post(
+    '/api/image-search',
+    requireApiKey,
+    rateLimitGuard('search'),
+    express.json({ limit: config.imageSearchMaxBodyBytes }),
+    async (req, res) => {
+      const params = validateImageSearchBody(req.body);
+      const { type, results, tookMs } = await client.searchImages(req.apiKey, params, {
+        signal: upstreamSignal(res),
+      });
+      res.status(200).json({
+        type,
+        results,
+        meta: {
+          query: params.query ?? '',
+          count: results.length,
+          tookMs: Math.max(0, Math.round(tookMs)),
+        },
+      });
+    },
+  );
 
   // POST /api/fetch：上游 POST /v1/tools/fetch
   app.post('/api/fetch', requireApiKey, rateLimitGuard('fetch'), async (req, res) => {

@@ -119,6 +119,43 @@ export function mapSearchResult(raw = {}) {
   };
 }
 
+/** 图片搜索结果里的 `image` 对象 snake_case → camelCase（契约 §2）。 */
+export function mapSearchImage(raw = {}) {
+  const image = raw && typeof raw === 'object' ? raw : {};
+  return {
+    originUrl: asNullableString(image.originurl ?? image.originUrl),
+    imageAlt: asString(image.image_alt ?? image.imageAlt),
+    url: asNullableString(image.url),
+    thumbnailUrl: asNullableString(image.thumbnail_url ?? image.thumbnailUrl),
+  };
+}
+
+/** 图片搜索结果的 content 是文字/图片分段数组（与文本搜索的字符串区分）。 */
+export function mapImageContentSegments(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item) => item && typeof item === 'object')
+    .map((item) => {
+      if (item.type === 'image') {
+        return {
+          type: 'image',
+          imageUrl: asNullableString(item.img_url ?? item.imageUrl),
+          imageAlt: asString(item.img_alt ?? item.imageAlt),
+        };
+      }
+      return { type: 'text', text: asString(item.text) };
+    });
+}
+
+/** 图片搜索结果映射：保留通用字段，补充 image 与分段 content。 */
+export function mapImageSearchResult(raw = {}) {
+  return {
+    ...mapSearchResult(raw),
+    image: mapSearchImage(raw?.image),
+    content: mapImageContentSegments(raw?.content),
+  };
+}
+
 /** 上游模型条目精简（契约 §2 /api/validate-key：缺失字段用 null）。 */
 export function mapModel(raw = {}) {
   const contextWindow = Number.isFinite(raw?.context_window)
@@ -379,6 +416,64 @@ export class DeepSeekClient {
     const rawResults = Array.isArray(body?.results) ? body.results : [];
     return {
       results: rawResults.filter((item) => item && typeof item === 'object').map((item) => mapSearchResult(item)),
+      tookMs: Date.now() - startedAt,
+    };
+  }
+
+  /**
+   * 图片搜索：以文搜图（text_to_image）或以图搜图（image_to_image）。
+   * 对应上游同一个 POST /v1/tools/search，只是 type / image 字段不同。
+   * @param {string} apiKey
+   * @param {{ type: 'text_to_image'|'image_to_image', query?: string|null,
+   *           image?: { url?: string, base64?: string,
+   *                     region?: { xMin: number, yMin: number, xMax: number, yMax: number } },
+   *           count?: number, needContent?: boolean,
+   *           oriQuestion?: string|null, localization?: string|null }} params
+   * @param {{ signal?: AbortSignal }} [options]
+   */
+  async searchImages(apiKey, params = {}, { signal } = {}) {
+    const startedAt = Date.now();
+    const type = params.type === 'image_to_image' ? 'image_to_image' : 'text_to_image';
+    const payload = {
+      type,
+      count: params.count ?? this.config.countLimit?.default ?? 10,
+      need_content: params.needContent === true,
+    };
+
+    if (type === 'text_to_image') {
+      payload.query = params.query;
+    } else {
+      const image = params.image && typeof params.image === 'object' ? params.image : {};
+      const upstreamImage = {};
+      if (typeof image.url === 'string') upstreamImage.url = image.url;
+      else if (typeof image.base64 === 'string') upstreamImage.base64 = image.base64;
+      if (image.region && typeof image.region === 'object') {
+        upstreamImage.region = {
+          x_min: image.region.xMin,
+          y_min: image.region.yMin,
+          x_max: image.region.xMax,
+          y_max: image.region.yMax,
+        };
+      }
+      payload.image = upstreamImage;
+      if (params.query !== undefined && params.query !== null) payload.query = params.query;
+    }
+
+    if (params.oriQuestion !== undefined && params.oriQuestion !== null) payload.ori_question = params.oriQuestion;
+    if (params.localization !== undefined && params.localization !== null) payload.localization = params.localization;
+
+    const body = await this.#requestJson('/v1/tools/search', {
+      method: 'POST',
+      apiKey,
+      body: payload,
+      timeoutMs: this.config.searchTimeoutMs,
+      signal,
+      endpoint: 'search',
+    });
+    const rawResults = Array.isArray(body?.results) ? body.results : [];
+    return {
+      type,
+      results: rawResults.filter((item) => item && typeof item === 'object').map((item) => mapImageSearchResult(item)),
       tookMs: Date.now() - startedAt,
     };
   }

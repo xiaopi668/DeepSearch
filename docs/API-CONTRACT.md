@@ -47,7 +47,7 @@
   "ok": true,
   "name": "deepsearch",
   "version": "1.0.0",
-  "features": { "search": true, "fetch": true, "ai": true },
+  "features": { "search": true, "imageSearch": true, "fetch": true, "ai": true },
   "auth": { "accessTokenRequired": false },
   "limits": { "count": { "min": 1, "max": 50, "default": 10 } },
   "upstream": "https://api.deepseek.com"
@@ -102,6 +102,7 @@
 
 ```json
 {
+  "type": "text",
   "results": [
     {
       "title": "DeepSeek V4 模型发布",
@@ -122,6 +123,110 @@
 
 上游字段为 snake_case，本服务统一转成 camelCase；`siteName/siteIcon/date` 可能为 `null`；
 `authority` 为 -1..4 的整数；`rerankScore` 为 number。搜索无结果返回 `results: []`（200）。
+
+### POST /api/image-search
+
+图片搜索，代理上游 `POST /v1/tools/search` 的 `text_to_image`（以文搜图）与
+`image_to_image`（以图搜图）。与 `/api/search` 共用 `search` 限流桶。
+
+请求（以文搜图）：
+
+```json
+{
+  "type": "text_to_image",
+  "query": "DeepSeek V4 发布海报",
+  "count": 10,
+  "needContent": false,
+  "oriQuestion": null,
+  "localization": null
+}
+```
+
+请求（以图搜图）：
+
+```json
+{
+  "type": "image_to_image",
+  "query": "同风格海报",
+  "image": {
+    "base64": "<纯 Base64，无 data: 前缀>",
+    "region": { "xMin": 0.15, "yMin": 0.1, "xMax": 0.85, "yMax": 0.9 }
+  },
+  "count": 10,
+  "needContent": false,
+  "oriQuestion": null,
+  "localization": null
+}
+```
+
+| 字段 | 类型 | 必填 | 约束 |
+| --- | --- | --- | --- |
+| `type` | `"text_to_image"` \| `"image_to_image"` | 是 | 搜索类型 |
+| `query` | string | `text_to_image` 必填；`image_to_image` 可选 | 1–128 个 Unicode 字符（按码点计），不能全空白 |
+| `image` | object | `image_to_image` 必填；`text_to_image` 不能传 | 查询图片 |
+| `image.url` | string | 与 `image.base64` 二选一 | http/https、含 host、≤8192 字符、不能含用户名/密码 |
+| `image.base64` | string | 与 `image.url` 二选一 | 标准 Base64，不接受 `data:` 前缀；解码后 ≤ 32 MiB |
+| `image.region` | object | 否 | 相对坐标 `xMin/yMin/xMax/yMax`（0–1，默认整图；也兼容 `x_min` 等 snake_case）；要求 `xMax > xMin`、`yMax > yMin` |
+| `count` | integer | 否 | 1–50，默认 10 |
+| `needContent` | boolean | 否 | 默认 `false`；为 `true` 时图片搜索的 `content` 返回文字与图片分段数组 |
+| `oriQuestion` | string\|null | 否 | 1–128 字符 |
+| `localization` | string\|null | 否 | 本地化 IP，默认不传 |
+
+约束：
+
+- `text_to_image` 传入 `image` → `400 invalid_request`。
+- `image_to_image` 必须且只能提供 `image.url` 或 `image.base64` 之一。
+- `image_to_image` 省略 `query/nulls` 时只凭图片搜索。
+- 上游请求体会把 `region` 转为 snake_case（`x_min` 等）；`image_to_image` 的 `image` 字段
+  按 `url` / `base64` 透传。
+- 请求体上限由 `IMAGE_SEARCH_MAX_BODY_BYTES` 控制（默认 8 MiB，最大 48 MiB）；
+  超限返回 `413 invalid_request`。该端点先校验 API Key 再解析请求体。
+
+成功 `200`：
+
+```json
+{
+  "type": "text_to_image",
+  "results": [
+    {
+      "title": "DeepSeek V4 发布海报",
+      "url": "https://example.com/posters/deepseek-v4",
+      "snippet": "短摘要",
+      "summary": "长摘要",
+      "content": [
+        { "type": "text", "text": "DeepSeek V4 现已正式上线。" },
+        {
+          "type": "image",
+          "imageUrl": "https://img.example.com/deepseek-v4-poster.png",
+          "imageAlt": "DeepSeek V4 发布海报"
+        }
+      ],
+      "image": {
+        "originUrl": "https://img.example.com/deepseek-v4-poster.png",
+        "imageAlt": "DeepSeek V4 发布海报",
+        "url": "https://example.com/image/<token>",
+        "thumbnailUrl": "https://example.com/image/<thumbnail-token>"
+      },
+      "siteName": "Example News",
+      "siteIcon": "https://example.com/favicon.ico",
+      "date": "2026-06-01T08:00:00+08:00",
+      "authority": 2,
+      "rerankScore": 2.1
+    }
+  ],
+  "meta": { "query": "DeepSeek V4 发布海报", "count": 1, "tookMs": 512 }
+}
+```
+
+映射说明：
+
+- 上游 `image.originurl / image_alt / url / thumbnail_url` → `image.originUrl / imageAlt /
+  url / thumbnailUrl`；缺失字符串用 `null`，`imageAlt` 缺失用 `""`。
+- 图片搜索的 `content` 为分段数组：`{ "type": "text", "text": ... }` 或
+  `{ "type": "image", "imageUrl": ..., "imageAlt": ... }`（上游 `img_url/img_alt`）。
+- `type` 回显本次搜索类型；`meta.query` 在无辅助文本的以图搜图下为空字符串。
+- 上游图片外链由 DeepSeek 提供，有效期 7 天（过期返回 410），失效后重新搜索即可。
+- 上游内容安全拒绝（400 `Content Exists Risk`）按 §3 透传 message。
 
 ### POST /api/fetch
 
@@ -223,12 +328,12 @@ data: {"code":"insufficient_balance","message":"DeepSeek 账户余额不足"}
 | 429 | 429 | `rate_limited` | 请求太频繁，稍后再试（带 `Retry-After`，单位秒） |
 | 连接超时 | 504 | `upstream_timeout` | 上游超时 |
 | 网络错误 | 502 | `upstream_unreachable` | 无法连接 DeepSeek |
-| —（本服务自身） | 413 | `invalid_request` | 请求体超过 `MAX_BODY_BYTES` |
+| —（本服务自身） | 413 | `invalid_request` | 请求体超过 `MAX_BODY_BYTES` / `IMAGE_SEARCH_MAX_BODY_BYTES` |
 
 补充：上游返回 HTTP 200 但响应体不是合法 JSON 时，按 `502 upstream_error` 处理，
 且不携带 `upstreamStatus`（避免把 200 写进"上游错误"语义）。
 
-**重试策略**：search / fetch / validate-key 对 408、429、5xx 最多重试 2 次，
+**重试策略**：search / image-search / fetch / validate-key 对 408、429、5xx 最多重试 2 次，
 指数退避 500ms → 1200ms + 随机抖动，尊重上游 `Retry-After`（上限 10s）。
 chat（SSE）不重试。
 
@@ -240,7 +345,7 @@ chat（SSE）不重试。
 ## 5. 静态资源与 SPA 回退
 
 - 生产模式：服务端托管 `dist/web`。
-- 所有非 `/api/*` 的 GET 请求回退到 `dist/web/index.html`（支持 `/search?q=...` 深链）。
+- 所有非 `/api/*` 的 GET 请求回退到 `dist/web/index.html`（支持 `/search?q=...`、`/images?q=...` 深链）。
 - 开发模式：Vite `5173` 开发服务器代理 `/api` 到 `8787`。
 - 未构建时访问 `/` 返回 503 + 说明（"请先 pnpm build"），不影响 `/api/health`。
 
@@ -266,4 +371,7 @@ User：`问题：<query>\n\n搜索结果：\n[1] 标题：…\n站点：…\n时
   `X-Frame-Options: DENY`、基础 CSP（`script-src 'self'`，`style-src 'self' 'unsafe-inline'`，
   `img-src 'self' data: https:`，`connect-src 'self'`）。
 - 请求体 JSON 上限 `MAX_BODY_BYTES`（默认 1 MB）。
+- 图片搜索 `/api/image-search` 的请求体上限为 `IMAGE_SEARCH_MAX_BODY_BYTES`（默认 8 MB），
+  且先校验 API Key 再解析请求体；base64 图片仅随请求透传，不落盘、不写日志。
+- 图片搜索：先校验 `Authorization` 再解析请求体；base64 图片不落盘、不写日志。
 - 优雅退出：SIGTERM/SIGINT 停止接收新请求，5 秒后强制退出。

@@ -8,6 +8,7 @@
 import {
   API_KEY_PATTERN,
   COUNT_LIMIT,
+  IMAGE_SEARCH_LIMITS,
   SUMMARIZE_LIMITS,
   SUPPORTED_MODELS,
   DEFAULT_MODEL,
@@ -132,6 +133,144 @@ export function validateSearchBody(body) {
 }
 
 /* ------------------------------------------------------------------------- */
+/* POST /api/image-search（契约 §2）                                          */
+/* ------------------------------------------------------------------------- */
+
+/** 校验 http/https URL（fetch 与图片搜索共用，错误文案带字段名）。 */
+function validateHttpUrlValue(value, field) {
+  if (typeof value !== 'string') throw invalidRequest(`${field} 必须是字符串`);
+  const url = value.trim();
+  if (!url) throw invalidRequest(`${field} 不能为空`);
+  if (countCodePoints(url) > IMAGE_SEARCH_LIMITS.maxUrlLength) {
+    throw invalidRequest(`${field} 长度不能超过 ${IMAGE_SEARCH_LIMITS.maxUrlLength} 个字符`);
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw invalidRequest(`${field} 不是合法的 URL`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw invalidRequest(`${field} 只支持 http/https 协议`);
+  }
+  if (!parsed.hostname) throw invalidRequest(`${field} 缺少 host`);
+  if (parsed.username || parsed.password) throw invalidRequest(`${field} 不能包含用户名或密码`);
+
+  return url;
+}
+
+const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** 校验纯 Base64（标准字母表、无 data: 前缀），返回解码后字节数。 */
+function decodedBase64Bytes(value) {
+  if (typeof value !== 'string') throw invalidRequest('image.base64 必须是字符串');
+  const raw = value.trim();
+  if (!raw) throw invalidRequest('image.base64 不能为空');
+  if (/^data:/i.test(raw)) {
+    throw invalidRequest('image.base64 不接受 data: 前缀，请传纯 Base64');
+  }
+  if (raw.length % 4 !== 0 || !BASE64_PATTERN.test(raw)) {
+    throw invalidRequest('image.base64 必须是合法的标准 Base64');
+  }
+  const padding = raw.endsWith('==') ? 2 : raw.endsWith('=') ? 1 : 0;
+  const bytes = (raw.length * 3) / 4 - padding;
+  if (bytes <= 0) throw invalidRequest('image.base64 不能为空');
+  if (bytes > IMAGE_SEARCH_LIMITS.maxImageBytes) {
+    throw invalidRequest('查询图片不能超过 32 MiB');
+  }
+  return { base64: raw, bytes };
+}
+
+/** 校验相对裁剪区域；同时兼容 camelCase 与上游 snake_case 字段。 */
+function validateImageRegion(value) {
+  if (value === undefined || value === null) return null;
+  const region = ensurePlainObject(value, 'image.region');
+  const read = (camel, snake, fallback) => {
+    const raw = region[camel] !== undefined ? region[camel] : region[snake];
+    if (raw === undefined || raw === null) return fallback;
+    if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0 || raw > 1) {
+      throw invalidRequest(`image.region.${camel} 必须是 0–1 之间的数字`);
+    }
+    return raw;
+  };
+  const xMin = read('xMin', 'x_min', 0);
+  const yMin = read('yMin', 'y_min', 0);
+  const xMax = read('xMax', 'x_max', 1);
+  const yMax = read('yMax', 'y_max', 1);
+  if (!(xMax > xMin) || !(yMax > yMin)) {
+    throw invalidRequest('image.region 需要满足 xMax > xMin 且 yMax > yMin');
+  }
+  return { xMin, yMin, xMax, yMax };
+}
+
+/** 校验 image 对象：url 与 base64 必须且只能提供一个。 */
+function validateImageInput(value) {
+  if (value === undefined || value === null) {
+    throw invalidRequest('image_to_image 需要提供 image 字段');
+  }
+  const image = ensurePlainObject(value, 'image');
+  const hasUrl = image.url !== undefined && image.url !== null;
+  const hasBase64 = image.base64 !== undefined && image.base64 !== null;
+  if (hasUrl === hasBase64) {
+    throw invalidRequest('image.url 与 image.base64 必须且只能提供一个');
+  }
+
+  const normalized = hasUrl
+    ? { url: validateHttpUrlValue(image.url, 'image.url') }
+    : { base64: decodedBase64Bytes(image.base64).base64 };
+  const region = validateImageRegion(image.region);
+  if (region) normalized.region = region;
+  return normalized;
+}
+
+/**
+ * 校验图片搜索请求。
+ * - text_to_image：query 必填，不接受 image。
+ * - image_to_image：image 必填（url/base64 二选一），query 可选作辅助检索。
+ * @param {unknown} body
+ * @returns {{ type: 'text_to_image'|'image_to_image', query: string|null, image?: object,
+ *             count: number, needContent: boolean,
+ *             oriQuestion: string|null, localization: string|null }}
+ */
+export function validateImageSearchBody(body) {
+  const input = ensurePlainObject(body);
+  const type = input.type;
+  if (type !== 'text_to_image' && type !== 'image_to_image') {
+    throw invalidRequest('type 必须是 text_to_image 或 image_to_image');
+  }
+
+  let count = COUNT_LIMIT.default;
+  if (input.count !== undefined && input.count !== null) {
+    if (!Number.isInteger(input.count) || input.count < COUNT_LIMIT.min || input.count > COUNT_LIMIT.max) {
+      throw invalidRequest(`count 必须是 ${COUNT_LIMIT.min}–${COUNT_LIMIT.max} 之间的整数`);
+    }
+    count = input.count;
+  }
+
+  let needContent = false;
+  if (input.needContent !== undefined && input.needContent !== null) {
+    if (typeof input.needContent !== 'boolean') throw invalidRequest('needContent 必须是布尔值');
+    needContent = input.needContent;
+  }
+
+  const oriQuestion = validateOptionalText(input.oriQuestion, 'oriQuestion', 128);
+  const localization = validateOptionalText(input.localization, 'localization', 128);
+
+  if (type === 'text_to_image') {
+    if (input.image !== undefined && input.image !== null) {
+      throw invalidRequest('text_to_image 不接受 image 字段');
+    }
+    const query = validateQuery(input.query);
+    return { type, query, count, needContent, oriQuestion, localization };
+  }
+
+  const query = validateQuery(input.query, { field: 'query', required: false });
+  const image = validateImageInput(input.image);
+  return { type, query, image, count, needContent, oriQuestion, localization };
+}
+
+/* ------------------------------------------------------------------------- */
 /* POST /api/fetch（契约 §2）                                                 */
 /* ------------------------------------------------------------------------- */
 
@@ -142,26 +281,8 @@ export function validateSearchBody(body) {
  */
 export function validateFetchBody(body) {
   const input = ensurePlainObject(body);
-  const value = input.url;
-  if (typeof value !== 'string') throw invalidRequest('url 必须是字符串');
-  const url = value.trim();
-  if (!url) throw invalidRequest('url 不能为空');
-  if (countCodePoints(url) > 8192) throw invalidRequest('url 长度不能超过 8192 个字符');
-
-  let parsed;
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw invalidRequest('url 不是合法的 URL');
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw invalidRequest('url 只支持 http/https 协议');
-  }
-  if (!parsed.hostname) throw invalidRequest('url 缺少 host');
-  if (parsed.username || parsed.password) throw invalidRequest('url 不能包含用户名或密码');
-
   // 原样返回（保留查询参数等原文），上游抓取的就是用户看到的链接
-  return { url };
+  return { url: validateHttpUrlValue(input.url, 'url') };
 }
 
 /* ------------------------------------------------------------------------- */

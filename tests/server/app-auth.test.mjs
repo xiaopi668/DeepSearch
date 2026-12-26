@@ -56,6 +56,7 @@ describe('API Key 鉴权（契约 §1）', () => {
       const endpoints = [
         ['/api/validate-key', {}],
         ['/api/search', { query: 'q' }],
+        ['/api/image-search', { type: 'text_to_image', query: 'q' }],
         ['/api/fetch', { url: 'https://example.com/' }],
         ['/api/summarize', { query: 'q', results: [{ title: 't', url: 'https://example.com/' }] }],
       ];

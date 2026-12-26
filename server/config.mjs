@@ -17,6 +17,13 @@ export const APP_VERSION = '1.0.0';
 
 /** 搜索条数约束（契约 §2 /api/search） */
 export const COUNT_LIMIT = Object.freeze({ min: 1, max: 50, default: 10 });
+/** 图片搜索约束（契约 §2 /api/image-search，对齐 DeepSeek 官方限制） */
+export const IMAGE_SEARCH_LIMITS = Object.freeze({
+  maxImageBytes: 32 * 1024 * 1024,
+  maxRequestBytes: 48 * 1024 * 1024,
+  maxUrlLength: 8192,
+  defaultMaxBodyBytes: 8 * 1024 * 1024,
+});
 /** AI 总结约束（契约 §2 /api/summarize、§6） */
 export const SUMMARIZE_LIMITS = Object.freeze({
   minResults: 1,
@@ -181,6 +188,11 @@ export function loadConfig(env = process.env) {
     fetchTimeoutMs: toInt(e.FETCH_TIMEOUT_MS, 60000, 1, 600000),
     chatTimeoutMs: toInt(e.CHAT_TIMEOUT_MS, 120000, 1, 1800000),
     maxBodyBytes: parseByteSize(e.MAX_BODY_BYTES, 1024 * 1024),
+    // 图片搜索（base64 上传）需要更大的请求体；上游硬上限为 48 MiB
+    imageSearchMaxBodyBytes: Math.min(
+      parseByteSize(e.IMAGE_SEARCH_MAX_BODY_BYTES, IMAGE_SEARCH_LIMITS.defaultMaxBodyBytes),
+      IMAGE_SEARCH_LIMITS.maxRequestBytes,
+    ),
     rateLimitWindowMs: toInt(e.RATE_LIMIT_WINDOW_MS, 60000, 100, 3600000),
     searchRateLimitMax: toInt(e.SEARCH_RATE_LIMIT_MAX, 90, 1, 1000000),
     fetchRateLimitMax: toInt(e.FETCH_RATE_LIMIT_MAX, 30, 1, 1000000),

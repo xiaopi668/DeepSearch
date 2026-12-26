@@ -1,6 +1,14 @@
 import { normalizeThemeSeed } from './theme';
 import { ALLOWED_COUNTS, DEFAULT_ADVANCED_DRAFT, DEFAULT_SETTINGS } from './types';
-import type { AdvancedDraft, AiMode, AiModel, AiSettings, Theme } from './types';
+import type {
+  AdvancedDraft,
+  AiMode,
+  AiModel,
+  AiSettings,
+  ImageQuery,
+  NormalizedRegion,
+  Theme,
+} from './types';
 import { isRecord, readString } from './utils';
 
 /**
@@ -21,6 +29,8 @@ export const MAX_HISTORY = 8;
 export const API_KEY_PATTERN = /^sk-[A-Za-z0-9_-]{10,200}$/;
 /** 高级搜索表单草稿（sessionStorage，仅当前标签页会话）。 */
 export const ADVANCED_DRAFT_KEY = 'deepsearch:v1:advancedDraft';
+/** 查询图片（压缩后的 base64）只放在 sessionStorage，关闭标签页即清除。 */
+export const IMAGE_QUERY_KEY = 'deepsearch:v1:imageQuery';
 
 function getRaw(key: string): string | null {
   try {
@@ -201,6 +211,57 @@ export function saveThemeSeed(seed: string): void {
   setRaw(STORAGE_KEYS.themeSeed, normalizeThemeSeed(seed));
 }
 
+function isNormalizedRegion(value: unknown): value is NormalizedRegion {
+  if (!isRecord(value)) return false;
+  const { xMin, yMin, xMax, yMax } = value;
+  return (
+    typeof xMin === 'number' &&
+    typeof yMin === 'number' &&
+    typeof xMax === 'number' &&
+    typeof yMax === 'number' &&
+    xMin >= 0 &&
+    yMin >= 0 &&
+    xMax <= 1 &&
+    yMax <= 1 &&
+    xMax > xMin &&
+    yMax > yMin
+  );
+}
+
+/** 读取上次上传的查询图片；损坏或字段缺失时返回 null。 */
+export function loadImageQuery(): ImageQuery | null {
+  const raw = getSessionRaw(IMAGE_QUERY_KEY);
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return null;
+    const base64 = parsed.base64;
+    const mime = parsed.mime;
+    if (typeof base64 !== 'string' || base64.length === 0) return null;
+    if (typeof mime !== 'string' || !/^image\/(jpeg|png|webp)$/i.test(mime)) return null;
+    const image: ImageQuery = { base64, mime };
+    if (typeof parsed.fileName === 'string' && parsed.fileName) image.fileName = parsed.fileName;
+    if (typeof parsed.width === 'number' && parsed.width > 0) image.width = parsed.width;
+    if (typeof parsed.height === 'number' && parsed.height > 0) image.height = parsed.height;
+    if (isNormalizedRegion(parsed.region)) image.region = parsed.region;
+    return image;
+  } catch {
+    return null;
+  }
+}
+
+export function saveImageQuery(image: ImageQuery | null): void {
+  if (!image) {
+    removeSessionRaw(IMAGE_QUERY_KEY);
+    return;
+  }
+  setSessionRaw(IMAGE_QUERY_KEY, JSON.stringify(image));
+}
+
+export function clearImageQuery(): void {
+  removeSessionRaw(IMAGE_QUERY_KEY);
+}
+
 function isAllowedAdvancedCount(value: unknown): value is number {
   return typeof value === 'number' && (ALLOWED_COUNTS as readonly number[]).includes(value);
 }
@@ -245,4 +306,5 @@ export function clearAdvancedDraft(): void {
 export function clearLocalData(): void {
   for (const key of Object.values(STORAGE_KEYS)) removeRaw(key);
   clearAdvancedDraft();
+  clearImageQuery();
 }

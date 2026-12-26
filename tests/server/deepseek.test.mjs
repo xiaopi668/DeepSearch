@@ -5,7 +5,10 @@ import {
   combineSignals,
   computeRetryDelay,
   defaultSleep,
+  mapImageContentSegments,
+  mapImageSearchResult,
   mapModel,
+  mapSearchImage,
   mapSearchResult,
   parseRetryAfter,
   parseSseFrame,
@@ -167,6 +170,76 @@ describe('工具函数', () => {
   });
 });
 
+describe('图片搜索映射', () => {
+  it('mapSearchImage 把 snake_case 映射为 camelCase', () => {
+    expect(
+      mapSearchImage({
+        originurl: 'https://img.example.com/origin.png',
+        image_alt: '海报',
+        url: 'https://img.example.com/temp.png',
+        thumbnail_url: 'https://img.example.com/thumb.png',
+      }),
+    ).toEqual({
+      originUrl: 'https://img.example.com/origin.png',
+      imageAlt: '海报',
+      url: 'https://img.example.com/temp.png',
+      thumbnailUrl: 'https://img.example.com/thumb.png',
+    });
+    expect(mapSearchImage({})).toEqual({
+      originUrl: null,
+      imageAlt: '',
+      url: null,
+      thumbnailUrl: null,
+    });
+  });
+
+  it('mapImageContentSegments 保留文字/图片分段', () => {
+    expect(
+      mapImageContentSegments([
+        { type: 'text', text: '正文' },
+        { type: 'image', img_url: 'https://img.example.com/a.png', img_alt: '图' },
+      ]),
+    ).toEqual([
+      { type: 'text', text: '正文' },
+      { type: 'image', imageUrl: 'https://img.example.com/a.png', imageAlt: '图' },
+    ]);
+    expect(mapImageContentSegments('')).toEqual([]);
+  });
+
+  it('mapImageSearchResult 在通用字段之外补充 image 与分段 content', () => {
+    const mapped = mapImageSearchResult({
+      title: '图片',
+      url: 'https://example.com/page',
+      snippet: 'snippet',
+      summary: 'summary',
+      content: [{ type: 'text', text: 'hello' }],
+      image: {
+        originurl: 'https://img.example.com/o.png',
+        image_alt: 'alt',
+        url: 'https://img.example.com/i.png',
+        thumbnail_url: 'https://img.example.com/t.png',
+      },
+      site_name: 'Example',
+      authority: 2,
+      rerank_score: 1.8,
+    });
+    expect(mapped).toMatchObject({
+      title: '图片',
+      url: 'https://example.com/page',
+      content: [{ type: 'text', text: 'hello' }],
+      image: {
+        originUrl: 'https://img.example.com/o.png',
+        imageAlt: 'alt',
+        url: 'https://img.example.com/i.png',
+        thumbnailUrl: 'https://img.example.com/t.png',
+      },
+      siteName: 'Example',
+      authority: 2,
+      rerankScore: 1.8,
+    });
+  });
+});
+
 describe('search（POST /v1/tools/search）', () => {
   it('成功：请求体 snake_case、认证头、结果映射 camelCase', async () => {
     const fetchImpl = fetchSequence([
@@ -238,6 +311,125 @@ describe('search（POST /v1/tools/search）', () => {
     const { client } = makeClient(fetchImpl);
     const { results } = await client.search(VALID_KEY, { query: 'Q' });
     expect(results).toEqual([]);
+  });
+});
+
+describe('searchImages（POST /v1/tools/search）', () => {
+  it('text_to_image：发送 type/query/count/need_content，并映射图片结果', async () => {
+    const fetchImpl = fetchSequence([
+      jsonResponse({
+        type: 'text_to_image',
+        results: [
+          {
+            title: '海报',
+            url: 'https://example.com/post',
+            snippet: '短摘要',
+            summary: '长摘要',
+            content: [],
+            image: {
+              originurl: 'https://img.example.com/o.png',
+              image_alt: '海报',
+              url: 'https://img.example.com/i.png',
+              thumbnail_url: 'https://img.example.com/t.png',
+            },
+            site_name: 'Example',
+            site_icon: null,
+            date: '2026-06-01T08:00:00+08:00',
+            authority: 2,
+            rerank_score: 2.1,
+          },
+        ],
+      }),
+    ]);
+    const { client } = makeClient(fetchImpl);
+
+    const { type, results } = await client.searchImages(VALID_KEY, {
+      type: 'text_to_image',
+      query: 'DeepSeek V4 海报',
+      count: 5,
+      needContent: false,
+    });
+
+    expect(type).toBe('text_to_image');
+    expect(results).toHaveLength(1);
+    expect(results[0].image).toEqual({
+      originUrl: 'https://img.example.com/o.png',
+      imageAlt: '海报',
+      url: 'https://img.example.com/i.png',
+      thumbnailUrl: 'https://img.example.com/t.png',
+    });
+    expect(results[0].content).toEqual([]);
+    const payload = JSON.parse(fetchImpl.calls[0].options.body);
+    expect(payload).toEqual({ type: 'text_to_image', query: 'DeepSeek V4 海报', count: 5, need_content: false });
+  });
+
+  it('image_to_image：image.base64 与 region 转为 snake_case，query 可选', async () => {
+    const fetchImpl = fetchSequence([jsonResponse({ type: 'image_to_image', results: [] })]);
+    const { client } = makeClient(fetchImpl);
+
+    await client.searchImages(VALID_KEY, {
+      type: 'image_to_image',
+      query: '同风格海报',
+      image: {
+        base64: 'ZmFrZQ==',
+        region: { xMin: 0.15, yMin: 0.1, xMax: 0.85, yMax: 0.9 },
+      },
+      count: 3,
+      oriQuestion: '原问题',
+    });
+
+    expect(JSON.parse(fetchImpl.calls[0].options.body)).toEqual({
+      type: 'image_to_image',
+      count: 3,
+      need_content: false,
+      query: '同风格海报',
+      image: {
+        base64: 'ZmFrZQ==',
+        region: { x_min: 0.15, y_min: 0.1, x_max: 0.85, y_max: 0.9 },
+      },
+      ori_question: '原问题',
+    });
+  });
+
+  it('image_to_image：image.url 且不带 query 时不发送 query', async () => {
+    const fetchImpl = fetchSequence([jsonResponse({ type: 'image_to_image', results: [] })]);
+    const { client } = makeClient(fetchImpl);
+    await client.searchImages(VALID_KEY, {
+      type: 'image_to_image',
+      query: null,
+      image: { url: 'https://example.com/query.png' },
+    });
+    const payload = JSON.parse(fetchImpl.calls[0].options.body);
+    expect(payload).toEqual({
+      type: 'image_to_image',
+      count: 10,
+      need_content: false,
+      image: { url: 'https://example.com/query.png' },
+    });
+  });
+
+  it('content 为文字/图片分段数组时保留顺序', async () => {
+    const fetchImpl = fetchSequence([
+      jsonResponse({
+        type: 'text_to_image',
+        results: [
+          {
+            title: 't',
+            url: 'https://example.com',
+            content: [
+              { type: 'text', text: 'a' },
+              { type: 'image', img_url: 'https://img.example.com/x.png', img_alt: 'x' },
+            ],
+          },
+        ],
+      }),
+    ]);
+    const { client } = makeClient(fetchImpl);
+    const { results } = await client.searchImages(VALID_KEY, { type: 'text_to_image', query: 'q', needContent: true });
+    expect(results[0].content).toEqual([
+      { type: 'text', text: 'a' },
+      { type: 'image', imageUrl: 'https://img.example.com/x.png', imageAlt: 'x' },
+    ]);
   });
 });
 

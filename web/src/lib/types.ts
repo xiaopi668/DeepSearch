@@ -2,6 +2,7 @@
 
 export type AiModel = 'deepseek-flash' | 'deepseek-v4-pro';
 export type AiMode = 'manual' | 'auto';
+export type SearchKind = 'text' | 'text_to_image' | 'image_to_image';
 export type BackendStatus = 'unknown' | 'online' | 'offline';
 /** 界面主题：默认深色（Google Material Dark）。 */
 export type Theme = 'dark' | 'light';
@@ -64,12 +65,47 @@ export interface SearchResult {
   url: string;
   snippet: string;
   summary: string;
-  content: string;
+  content: string | SearchContentSegment[];
+  image?: SearchImage | null;
   siteName: string | null;
   siteIcon: string | null;
   date: string | null;
   authority: number;
   rerankScore: number;
+}
+
+/** 图片搜索结果的文字/图片分段（needContent=true 时返回）。 */
+export interface SearchContentSegment {
+  type: 'text' | 'image';
+  text?: string;
+  imageUrl?: string | null;
+  imageAlt?: string;
+}
+
+/** 图片搜索结果的图片信息（临时外链有效期 7 天）。 */
+export interface SearchImage {
+  originUrl: string | null;
+  imageAlt: string;
+  url: string | null;
+  thumbnailUrl: string | null;
+}
+
+/** 查询图片相对裁剪区域（0–1）。 */
+export interface NormalizedRegion {
+  xMin: number;
+  yMin: number;
+  xMax: number;
+  yMax: number;
+}
+
+/** 前端压缩后保存在 sessionStorage 的查询图片。 */
+export interface ImageQuery {
+  base64: string;
+  mime: string;
+  fileName?: string;
+  width?: number;
+  height?: number;
+  region?: NormalizedRegion;
 }
 
 export interface SearchMeta {
@@ -79,6 +115,7 @@ export interface SearchMeta {
 }
 
 export interface SearchResponse {
+  type: SearchKind;
   results: SearchResult[];
   meta: SearchMeta;
 }
@@ -111,7 +148,7 @@ export interface HealthResponse {
   ok: boolean;
   name: string;
   version: string;
-  features: { search: boolean; fetch: boolean; ai: boolean };
+  features: { search: boolean; imageSearch: boolean; fetch: boolean; ai: boolean };
   auth: { accessTokenRequired: boolean };
   limits: { count: { min: number; max: number; default: number } };
   upstream: string;
@@ -130,7 +167,8 @@ export interface SummaryResultInput {
 export type Route =
   | { view: 'home' }
   | { view: 'advanced' }
-  | { view: 'search'; query: string; count: number; ai: AiMode; aiParam: string | null };
+  | { view: 'search'; query: string; count: number; ai: AiMode; aiParam: string | null }
+  | { view: 'images'; query: string; count: number; useImage: boolean };
 
 export interface SearchFormParams {
   query: string;

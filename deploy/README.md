@@ -173,6 +173,7 @@ docker compose logs -f
 | `FETCH_TIMEOUT_MS` | `60000` | 网页抓取超时 |
 | `CHAT_TIMEOUT_MS` | `120000` | AI 总结流式请求超时 |
 | `MAX_BODY_BYTES` | `1mb` | 请求体上限 |
+| `IMAGE_SEARCH_MAX_BODY_BYTES` | `8mb` | 图片搜索请求体上限（base64 上传，最大 48 MiB） |
 | `SEARCH_RATE_LIMIT_MAX` | `90` | 每 IP 每窗口搜索次数 |
 | `FETCH_RATE_LIMIT_MAX` | `30` | 每 IP 每窗口抓取次数 |
 | `AI_RATE_LIMIT_MAX` | `20` | 每 IP 每窗口 AI 总结次数 |

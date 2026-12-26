@@ -2,8 +2,8 @@
 
 一个可以直接部署到服务器的网页搜索引擎：界面是 Google Material You 风格搜索页（默认深色，
 可切换浅色），检索结果来自
-**DeepSeek 官方 Search API**（`POST /v1/tools/search`），支持正文抓取（`/v1/tools/fetch`）
-与可选的 AI 总结回答（`/chat/completions`）。
+**DeepSeek 官方 Search API**（`POST /v1/tools/search`），支持网页搜索、图片搜索
+（以文搜图 / 以图搜图）、正文抓取（`/v1/tools/fetch`）与可选的 AI 总结回答（`/chat/completions`）。
 
 > **为什么需要后端？** DeepSeek API 不允许浏览器跨域直连，且 API Key 不应出现在前端请求里。
 > 本项目的 Node 服务只做一层薄代理：访客自己的 Key 仅随请求头透传给 DeepSeek，服务端不保存。
@@ -15,6 +15,8 @@
 
 - 🔍 **网页搜索**：标题、站点名、日期、短摘要、权威度、相关性排序，支持 DeepSeek 搜索操作符
   （`site:` `-site:` `lang:` `after:` `before:` `"精确短语"` 等，直接输入即可）。
+- 🖼️ **图片搜索**：首页切换「图片」模式，支持以文搜图；也可以上传、拖拽或粘贴图片做以图搜图，
+  可选裁剪搜索区域与辅助关键词。结果以图片网格展示，点击可放大预览，支持打开原图与来源页。
 - 🧭 **普通 / 高级搜索**：普通搜索即输即搜；高级搜索页可图形化选择
   `site:`、排除站点、语言、发布时间、精确短语、排除词、结果条数等参数，实时预览生成的查询语法
   （含 128 字符上限校验），提交后复用普通结果页。
@@ -60,7 +62,7 @@
 | 前端 | React 19、TypeScript、Vite 8、framer-motion、react-markdown |
 | 后端 | Node.js 24（ESM）、Express 5、compression；零数据库、零额外运行时依赖 |
 | 动态配色 | @material/material-color-utilities 0.4（HCT / SchemeTonalSpot） |
-| 测试 | Vitest 5 + Supertest（13 个文件 / 165 个用例，全 mock，不消耗真实额度）、Playwright（截图/冒烟） |
+| 测试 | Vitest 5 + Supertest（14 个文件 / 187 个用例，全 mock，不消耗真实额度）、Playwright（截图/冒烟） |
 | 部署 | 多阶段 Dockerfile、docker compose、systemd unit |
 
 ## 目录结构
@@ -81,7 +83,7 @@ DeepSearch/
 │  ├─ index.html
 │  ├─ vite.config.ts
 │  └─ src/                 # components / lib / styles
-├─ tests/                  # 后端单元 + 接口测试（165 用例，fake fetch）
+├─ tests/                  # 后端单元 + 接口测试（187 用例，fake fetch）
 ├─ scripts/
 │  ├─ e2e-check.mjs        # 真实 API 端到端冒烟（需自备 Key）
 │  └─ screenshot.mjs       # Playwright 截图（复用本机 Edge）
@@ -192,6 +194,7 @@ location / {
 | `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | 上游地址 |
 | `SEARCH_TIMEOUT_MS` / `FETCH_TIMEOUT_MS` / `CHAT_TIMEOUT_MS` | 20000 / 60000 / 120000 | 上游超时 |
 | `MAX_BODY_BYTES` | `1mb` | 请求体大小上限 |
+| `IMAGE_SEARCH_MAX_BODY_BYTES` | `8mb` | 图片搜索请求体上限（base64 上传；最大 48 MiB） |
 | `RATE_LIMIT_WINDOW_MS` | 60000 | 限流窗口 |
 | `SEARCH_RATE_LIMIT_MAX` / `FETCH_RATE_LIMIT_MAX` / `AI_RATE_LIMIT_MAX` | 90 / 30 / 20 | 每 IP 每窗口请求数 |
 | `ACCESS_TOKEN` | 空（关闭） | 可选的站点访问口令；设置后访客需在页面输入 |
@@ -227,13 +230,14 @@ location / {
 | GET | `/api/health` | 探活与能力探测 |
 | POST | `/api/validate-key` | 校验访客 Key，返回可用模型 |
 | POST | `/api/search` | 网页搜索 |
+| POST | `/api/image-search` | 图片搜索（以文搜图 / 以图搜图） |
 | POST | `/api/fetch` | 抓取网页 Markdown 正文 |
 | POST | `/api/summarize` | AI 总结（SSE 流式） |
 
 ## 测试与验证
 
 ```bash
-pnpm test        # 13 个测试文件 / 165 个用例（fake fetch，不花钱）
+pnpm test        # 14 个测试文件 / 187 个用例（fake fetch，不花钱）
 pnpm typecheck   # 前端类型检查
 pnpm build       # 前端生产构建
 ```

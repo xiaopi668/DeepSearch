@@ -12,6 +12,7 @@ import {
   extractApiKey,
   truncateCodePoints,
   validateFetchBody,
+  validateImageSearchBody,
   validateQuery,
   validateSearchBody,
   validateSummarizeBody,
@@ -158,6 +159,150 @@ describe('validateFetchBody（契约 §2 /api/fetch）', () => {
     expectError(() => validateFetchBody({ url: `https://example.com/${'a'.repeat(8192)}` }), 'invalid_request', 400);
     expectError(() => validateFetchBody({ url: '' }), 'invalid_request', 400);
     expectError(() => validateFetchBody({ url: 123 }), 'invalid_request', 400);
+  });
+});
+
+describe('validateImageSearchBody（契约 §2 /api/image-search）', () => {
+  const base64Sample = Buffer.from('fake-image-bytes').toString('base64');
+
+  it('text_to_image 默认值正确，query 必填', () => {
+    expect(validateImageSearchBody({ type: 'text_to_image', query: ' 发布海报 ' })).toEqual({
+      type: 'text_to_image',
+      query: '发布海报',
+      count: COUNT_LIMIT.default,
+      needContent: false,
+      oriQuestion: null,
+      localization: null,
+    });
+    expectError(() => validateImageSearchBody({ type: 'text_to_image' }), 'invalid_request', 400);
+    expectError(() => validateImageSearchBody({ type: 'text_to_image', query: '   ' }), 'invalid_request', 400);
+    expectError(() => validateImageSearchBody({ query: 'q' }), 'invalid_request', 400);
+    expectError(() => validateImageSearchBody({ type: 'text', query: 'q' }), 'invalid_request', 400);
+    expectError(
+      () => validateImageSearchBody({ type: 'text_to_image', query: 'q', image: { url: 'https://example.com/a.png' } }),
+      'invalid_request',
+      400,
+    );
+  });
+
+  it('text_to_image 拒绝非法 count 与非布尔 needContent', () => {
+    expectError(() => validateImageSearchBody({ type: 'text_to_image', query: 'q', count: 0 }), 'invalid_request', 400);
+    expectError(() => validateImageSearchBody({ type: 'text_to_image', query: 'q', count: 51 }), 'invalid_request', 400);
+    expectError(() => validateImageSearchBody({ type: 'text_to_image', query: 'q', needContent: 'yes' }), 'invalid_request', 400);
+  });
+
+  it('image_to_image 接受 image.url 或 image.base64，query 可选', () => {
+    expect(
+      validateImageSearchBody({
+        type: 'image_to_image',
+        image: { url: 'https://example.com/query.png' },
+        count: 5,
+      }),
+    ).toEqual({
+      type: 'image_to_image',
+      query: null,
+      image: { url: 'https://example.com/query.png' },
+      count: 5,
+      needContent: false,
+      oriQuestion: null,
+      localization: null,
+    });
+    expect(
+      validateImageSearchBody({
+        type: 'image_to_image',
+        query: '同风格',
+        image: { base64: `  ${base64Sample}  ` },
+      }),
+    ).toMatchObject({
+      type: 'image_to_image',
+      query: '同风格',
+      image: { base64: base64Sample },
+    });
+  });
+
+  it('image_to_image 拒绝缺失、二选多选与非法图片输入', () => {
+    expectError(() => validateImageSearchBody({ type: 'image_to_image' }), 'invalid_request', 400);
+    expectError(() => validateImageSearchBody({ type: 'image_to_image', image: {} }), 'invalid_request', 400);
+    expectError(
+      () =>
+        validateImageSearchBody({
+          type: 'image_to_image',
+          image: { url: 'https://example.com/a.png', base64: base64Sample },
+        }),
+      'invalid_request',
+      400,
+    );
+    expectError(
+      () => validateImageSearchBody({ type: 'image_to_image', image: { url: 'ftp://example.com/a.png' } }),
+      'invalid_request',
+      400,
+    );
+    expectError(
+      () => validateImageSearchBody({ type: 'image_to_image', image: { url: 'https://u:p@example.com/a.png' } }),
+      'invalid_request',
+      400,
+    );
+    expectError(
+      () => validateImageSearchBody({ type: 'image_to_image', image: { base64: `data:image/png;base64,${base64Sample}` } }),
+      'invalid_request',
+      400,
+    );
+    expectError(
+      () => validateImageSearchBody({ type: 'image_to_image', image: { base64: 'not base64!!' } }),
+      'invalid_request',
+      400,
+    );
+    expectError(
+      () => validateImageSearchBody({ type: 'image_to_image', image: { base64: 'abc' } }),
+      'invalid_request',
+      400,
+    );
+    expectError(() => validateImageSearchBody({ type: 'image_to_image', image: { base64: 123 } }), 'invalid_request', 400);
+  });
+
+  it('image_to_image 支持 region：默认值、clamp 校验与 snake_case 兼容', () => {
+    const withRegion = validateImageSearchBody({
+      type: 'image_to_image',
+      image: { url: 'https://example.com/a.png', region: { xMin: 0.1, yMin: 0.2 } },
+    });
+    expect(withRegion.image.region).toEqual({ xMin: 0.1, yMin: 0.2, xMax: 1, yMax: 1 });
+
+    const snake = validateImageSearchBody({
+      type: 'image_to_image',
+      image: {
+        url: 'https://example.com/a.png',
+        region: { x_min: 0.1, y_min: 0.1, x_max: 0.5, y_max: 0.6 },
+      },
+    });
+    expect(snake.image.region).toEqual({ xMin: 0.1, yMin: 0.1, xMax: 0.5, yMax: 0.6 });
+
+    expectError(
+      () =>
+        validateImageSearchBody({
+          type: 'image_to_image',
+          image: { url: 'https://example.com/a.png', region: { xMin: 0.5, xMax: 0.4 } },
+        }),
+      'invalid_request',
+      400,
+    );
+    expectError(
+      () =>
+        validateImageSearchBody({
+          type: 'image_to_image',
+          image: { url: 'https://example.com/a.png', region: { xMin: 0, xMax: 1.2 } },
+        }),
+      'invalid_request',
+      400,
+    );
+    expectError(
+      () =>
+        validateImageSearchBody({
+          type: 'image_to_image',
+          image: { url: 'https://example.com/a.png', region: 'full' },
+        }),
+      'invalid_request',
+      400,
+    );
   });
 });
 

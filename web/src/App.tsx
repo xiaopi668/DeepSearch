@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { MotionConfig } from 'framer-motion';
 import { AdvancedView } from './components/AdvancedView';
 import { HomeView } from './components/HomeView';
+import { ImageResultsView } from './components/ImageResultsView';
 import { ResultsView } from './components/ResultsView';
 import { SettingsModal } from './components/SettingsModal';
 import { useMaterialRipple } from './hooks/useMaterialRipple';
@@ -12,6 +13,7 @@ import {
   hasSeenWelcome,
   loadAccessToken,
   loadApiKey,
+  loadImageQuery,
   loadSettings,
   loadTheme,
   loadThemeSeed,
@@ -19,6 +21,7 @@ import {
   rememberSearch,
   saveAccessToken,
   saveApiKey,
+  saveImageQuery,
   saveSettings,
   saveTheme,
   saveThemeSeed,
@@ -30,6 +33,7 @@ import type {
   AiSettings,
   BackendStatus,
   HealthResponse,
+  ImageQuery,
   Route,
   Theme,
 } from './lib/types';
@@ -41,7 +45,7 @@ function resolveAiMode(aiParam: string | null, fallback: AiMode): AiMode {
   return fallback;
 }
 
-/** 从 URL 解析路由（/ 首页，/advanced 高级搜索，/search?q=…&count=…&ai=… 结果页）。 */
+/** 从 URL 解析路由（/ 首页，/advanced 高级搜索，/search 结果页，/images 图片结果页）。 */
 function readRoute(): Route {
   const { pathname, search } = window.location;
   if (pathname === '/advanced' || pathname === '/advanced/') {
@@ -63,6 +67,20 @@ function readRoute(): Route {
       aiParam,
     };
   }
+  if (pathname === '/images' || pathname === '/images/') {
+    const params = new URLSearchParams(search);
+    const query = (params.get('q') ?? '').trim();
+    const rawCount = params.get('count');
+    const parsedCount = rawCount === null ? Number.NaN : Number.parseInt(rawCount, 10);
+    const storedSettings = loadSettings();
+    const count = Number.isFinite(parsedCount) ? clamp(parsedCount, 1, 50) : storedSettings.count;
+    return {
+      view: 'images',
+      query,
+      count,
+      useImage: params.get('img') === '1',
+    };
+  }
   return { view: 'home' };
 }
 
@@ -75,6 +93,7 @@ function AppShell() {
   const [theme, setTheme] = useState<Theme>(() => loadTheme());
   const [themeSeed, setThemeSeed] = useState<string>(() => loadThemeSeed());
   const [apiKey, setApiKey] = useState<string>(() => loadApiKey());
+  const [queryImage, setQueryImage] = useState<ImageQuery | null>(() => loadImageQuery());
   const [accessToken, setAccessToken] = useState<string>(() => loadAccessToken());
   const [settings, setSettings] = useState<AiSettings>(() => loadSettings());
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -119,6 +138,8 @@ function AppShell() {
       pathname !== '/' &&
       pathname !== '/search' &&
       pathname !== '/search/' &&
+      pathname !== '/images' &&
+      pathname !== '/images/' &&
       pathname !== '/advanced' &&
       pathname !== '/advanced/'
     ) {
@@ -227,6 +248,73 @@ function AppShell() {
     [apiKey, navigate, pushToast, settings.aiMode, settings.count],
   );
 
+  const handleImageSearch = useCallback(
+    (rawQuery: string, image: ImageQuery | null, countOverride?: number): void => {
+      const query = rawQuery.trim();
+      if (!query && !image) {
+        pushToast('请输入关键词或选择图片', 'info');
+        return;
+      }
+      if (Array.from(query).length > 128) {
+        pushToast('搜索词最多 128 个字符', 'error');
+        return;
+      }
+      if (!apiKey) {
+        setSettingsOpen(true);
+        pushToast('请先设置 DeepSeek API Key', 'error');
+        return;
+      }
+      if (query) rememberSearch(query);
+      saveImageQuery(image);
+      setQueryImage(image);
+      const params = new URLSearchParams();
+      if (query) params.set('q', query);
+      params.set('count', String(countOverride ?? settings.count));
+      if (image) params.set('img', '1');
+      window.scrollTo(0, 0);
+      navigate(`/images?${params.toString()}`);
+    },
+    [apiKey, navigate, pushToast, settings.count],
+  );
+
+  const handleSearchImagesFromText = useCallback(
+    (query: string, count?: number): void => {
+      handleImageSearch(query, null, count);
+    },
+    [handleImageSearch],
+  );
+
+  const handleImageResultsSearch = useCallback(
+    (rawQuery: string): void => {
+      const count = route.view === 'images' ? route.count : settings.count;
+      const image = route.view === 'images' && route.useImage ? queryImage : null;
+      handleImageSearch(rawQuery, image, count);
+    },
+    [handleImageSearch, queryImage, route, settings.count],
+  );
+
+  const handleReplaceQueryImage = useCallback(
+    (image: ImageQuery): void => {
+      const query = route.view === 'images' ? route.query : '';
+      const count = route.view === 'images' ? route.count : settings.count;
+      handleImageSearch(query, image, count);
+    },
+    [handleImageSearch, route, settings.count],
+  );
+
+  const handleRemoveQueryImage = useCallback((): void => {
+    if (route.view !== 'images') return;
+    const { query, count } = route;
+    saveImageQuery(null);
+    setQueryImage(null);
+    if (query) {
+      handleImageSearch(query, null, count);
+    } else {
+      window.scrollTo(0, 0);
+      navigate('/');
+    }
+  }, [handleImageSearch, navigate, route]);
+
   const handleOpenSettings = useCallback((): void => setSettingsOpen(true), []);
   const handleCloseSettings = useCallback((): void => setSettingsOpen(false), []);
 
@@ -275,9 +363,10 @@ function AppShell() {
     setSettings({ ...DEFAULT_SETTINGS });
     setTheme('dark');
     setThemeSeed(DEFAULT_THEME_SEED);
+    setQueryImage(null);
     setSettingsOpen(false);
     pushToast('已清空本地数据', 'success');
-    if (route.view === 'search') goHome();
+    if (route.view === 'search' || route.view === 'images') goHome();
   }, [goHome, pushToast, route.view]);
 
   return (
@@ -293,6 +382,7 @@ function AppShell() {
             onToggleTheme={handleToggleTheme}
             onToggleAiMode={handleToggleAiMode}
             onSearch={handleSearch}
+            onImageSearch={handleImageSearch}
             onOpenSettings={handleOpenSettings}
             onAdvanced={goAdvanced}
           />
@@ -304,6 +394,26 @@ function AppShell() {
             onHome={goHome}
             onOpenSettings={handleOpenSettings}
             onSubmit={handleAdvancedSubmit}
+          />
+        ) : route.view === 'images' ? (
+          <ImageResultsView
+            query={route.query}
+            count={route.count}
+            useImage={route.useImage}
+            queryImage={queryImage}
+            reloadToken={reloadToken}
+            apiKey={apiKey}
+            accessToken={accessToken}
+            health={health}
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+            onSearch={handleImageResultsSearch}
+            onUploadImage={handleReplaceQueryImage}
+            onRemoveImage={handleRemoveQueryImage}
+            onWebTab={handleSearch}
+            onHome={goHome}
+            onOpenSettings={handleOpenSettings}
+            onAdvanced={goAdvanced}
           />
         ) : (
           <ResultsView
@@ -321,6 +431,7 @@ function AppShell() {
             onHome={goHome}
             onOpenSettings={handleOpenSettings}
             onAdvanced={goAdvanced}
+            onSearchImages={handleSearchImagesFromText}
           />
         )}
 

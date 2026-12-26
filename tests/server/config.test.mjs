@@ -101,6 +101,7 @@ describe('loadConfig', () => {
     expect(config.fetchTimeoutMs).toBe(60000);
     expect(config.chatTimeoutMs).toBe(120000);
     expect(config.maxBodyBytes).toBe(1024 * 1024);
+    expect(config.imageSearchMaxBodyBytes).toBe(8 * 1024 * 1024);
     expect(config.rateLimitWindowMs).toBe(60000);
     expect(config.searchRateLimitMax).toBe(90);
     expect(config.fetchRateLimitMax).toBe(30);
@@ -126,6 +127,7 @@ describe('loadConfig', () => {
       FETCH_TIMEOUT_MS: '2345',
       CHAT_TIMEOUT_MS: '3456',
       MAX_BODY_BYTES: '2mb',
+      IMAGE_SEARCH_MAX_BODY_BYTES: '16mb',
       RATE_LIMIT_WINDOW_MS: '30000',
       SEARCH_RATE_LIMIT_MAX: '5',
       FETCH_RATE_LIMIT_MAX: '6',
@@ -142,6 +144,7 @@ describe('loadConfig', () => {
     expect(config.fetchTimeoutMs).toBe(2345);
     expect(config.chatTimeoutMs).toBe(3456);
     expect(config.maxBodyBytes).toBe(2 * 1024 * 1024);
+    expect(config.imageSearchMaxBodyBytes).toBe(16 * 1024 * 1024);
     expect(config.rateLimitWindowMs).toBe(30000);
     expect(config.searchRateLimitMax).toBe(5);
     expect(config.fetchRateLimitMax).toBe(6);
@@ -179,6 +182,12 @@ describe('loadConfig', () => {
     expect(loadConfig({ PORT: '0' }).port).toBe(8787);
     expect(loadConfig({ PORT: '70000' }).port).toBe(8787);
     expect(loadConfig({ PORT: '8787' }).port).toBe(8787);
+  });
+
+  it('图片搜索请求体上限支持配置，并限制在上游 48 MiB 以内', () => {
+    expect(loadConfig({ IMAGE_SEARCH_MAX_BODY_BYTES: '4mb' }).imageSearchMaxBodyBytes).toBe(4 * 1024 * 1024);
+    expect(loadConfig({ IMAGE_SEARCH_MAX_BODY_BYTES: '100mb' }).imageSearchMaxBodyBytes).toBe(48 * 1024 * 1024);
+    expect(loadConfig({ IMAGE_SEARCH_MAX_BODY_BYTES: 'wat' }).imageSearchMaxBodyBytes).toBe(8 * 1024 * 1024);
   });
 });
 

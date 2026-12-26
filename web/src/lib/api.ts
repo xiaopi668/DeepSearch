@@ -1,8 +1,13 @@
 import type {
   FetchResponse,
   HealthResponse,
+  ImageQuery,
+  NormalizedRegion,
   SearchResponse,
   SearchResult,
+  SearchKind,
+  SearchContentSegment,
+  SearchImage,
   ValidateKeyResponse,
 } from './types';
 import { clamp, isRecord, readNullableString, readNumber, readString } from './utils';
@@ -168,6 +173,7 @@ function normalizeHealth(raw: unknown): HealthResponse {
     // 缺省视为可用；仅当服务端显式声明 false 时禁用。
     features: {
       search: features.search !== false,
+      imageSearch: features.imageSearch !== false,
       fetch: features.fetch !== false,
       ai: features.ai !== false,
     },
@@ -222,12 +228,17 @@ function normalizeSearchResult(value: unknown): SearchResult | null {
   const url = readString(record, 'url');
   if (!url) return null;
   const title = readString(record, 'title', url);
+  const content = Array.isArray(record.content)
+    ? normalizeContentSegments(record.content)
+    : readString(record, 'content');
+  const image = isRecord(record.image) ? normalizeSearchImage(record.image) : null;
   return {
     title: title || url,
     url,
     snippet: readString(record, 'snippet'),
     summary: readString(record, 'summary'),
-    content: readString(record, 'content'),
+    content,
+    ...(image ? { image } : {}),
     siteName: readNullableString(record, 'siteName'),
     siteIcon: readNullableString(record, 'siteIcon'),
     date: readNullableString(record, 'date'),
@@ -236,7 +247,44 @@ function normalizeSearchResult(value: unknown): SearchResult | null {
   };
 }
 
-function normalizeSearchResponse(raw: unknown, fallbackQuery: string, fallbackCount: number): SearchResponse {
+function normalizeContentSegments(value: unknown[]): SearchContentSegment[] {
+  const segments: SearchContentSegment[] = [];
+  for (const item of value) {
+    const record = isRecord(item) ? item : {};
+    if (record.type === 'image') {
+      segments.push({
+        type: 'image',
+        imageUrl: readNullableString(record, 'imageUrl'),
+        imageAlt: readString(record, 'imageAlt'),
+      });
+    } else if (record.type === 'text') {
+      segments.push({ type: 'text', text: readString(record, 'text') });
+    }
+  }
+  return segments;
+}
+
+function normalizeSearchImage(record: Record<string, unknown>): SearchImage {
+  return {
+    originUrl: readNullableString(record, 'originUrl'),
+    imageAlt: readString(record, 'imageAlt'),
+    url: readNullableString(record, 'url'),
+    thumbnailUrl: readNullableString(record, 'thumbnailUrl'),
+  };
+}
+
+function normalizeSearchKind(value: unknown, fallback: SearchKind): SearchKind {
+  return value === 'text' || value === 'text_to_image' || value === 'image_to_image'
+    ? value
+    : fallback;
+}
+
+function normalizeSearchResponse(
+  raw: unknown,
+  fallbackQuery: string,
+  fallbackCount: number,
+  fallbackType: SearchKind = 'text',
+): SearchResponse {
   const record = isRecord(raw) ? raw : {};
   const resultsRaw = Array.isArray(record.results) ? record.results : [];
   const results = resultsRaw
@@ -244,6 +292,7 @@ function normalizeSearchResponse(raw: unknown, fallbackQuery: string, fallbackCo
     .filter((result): result is SearchResult => result !== null);
   const metaRaw = isRecord(record.meta) ? record.meta : {};
   return {
+    type: normalizeSearchKind(record.type, fallbackType),
     results,
     meta: {
       query: readString(metaRaw, 'query', fallbackQuery),
@@ -274,6 +323,50 @@ export async function searchWeb(options: {
     signal: options.signal,
   });
   return normalizeSearchResponse(raw, options.query, options.count);
+}
+
+export interface ImageSearchRequest {
+  type: 'text_to_image' | 'image_to_image';
+  query?: string;
+  image?: {
+    url?: string;
+    base64?: string;
+    region?: NormalizedRegion;
+  };
+  count: number;
+  apiKey: string;
+  accessToken?: string;
+  signal?: AbortSignal;
+}
+
+/** 图片搜索：以文搜图（text_to_image）或以图搜图（image_to_image）。 */
+export async function searchImages(options: ImageSearchRequest): Promise<SearchResponse> {
+  const body: Record<string, unknown> = {
+    type: options.type,
+    count: options.count,
+    needContent: false,
+    oriQuestion: null,
+    localization: null,
+  };
+  if (options.query) body.query = options.query;
+  if (options.type === 'image_to_image' && options.image) body.image = options.image;
+
+  const raw = await request<unknown>('/image-search', {
+    method: 'POST',
+    body,
+    apiKey: options.apiKey,
+    accessToken: options.accessToken,
+    signal: options.signal,
+  });
+  return normalizeSearchResponse(raw, options.query ?? '', options.count, options.type);
+}
+
+/** 把压缩后的查询图片转换为接口需要的 image 字段。 */
+export function toImageSearchInput(image: ImageQuery): {
+  base64: string;
+  region?: NormalizedRegion;
+} {
+  return image.region ? { base64: image.base64, region: image.region } : { base64: image.base64 };
 }
 
 export async function fetchPageContent(options: {

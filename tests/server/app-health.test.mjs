@@ -17,7 +17,7 @@ describe('GET /api/health（契约 §2）', () => {
         ok: true,
         name: 'deepsearch',
         version: '1.0.0',
-        features: { search: true, fetch: true, ai: true },
+        features: { search: true, imageSearch: true, fetch: true, ai: true },
         auth: { accessTokenRequired: false },
         limits: { count: { min: COUNT_LIMIT.min, max: COUNT_LIMIT.max, default: COUNT_LIMIT.default } },
         upstream: 'https://api.deepseek.com',

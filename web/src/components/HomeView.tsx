@@ -1,15 +1,36 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FocusEvent as ReactFocusEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { DragEvent as ReactDragEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { Variants } from 'framer-motion';
-import { Grip, History, Info, Keyboard, Moon, Settings, Sun, Trash2, X } from 'lucide-react';
+import {
+  Globe,
+  Grip,
+  History,
+  Image as ImageIcon,
+  Info,
+  Keyboard,
+  LoaderCircle,
+  Moon,
+  Settings,
+  Sun,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  pickImageFromDataTransfer,
+  prepareImageFile,
+} from '../lib/imageSearch';
 import { clearHistory, forgetSearch, loadHistory } from '../lib/storage';
-import type { AiMode, Theme } from '../lib/types';
+import type { AiMode, ImageQuery, NormalizedRegion, Theme } from '../lib/types';
 import { classNames } from '../lib/utils';
+import { ImageQueryPreview } from './ImageQueryPreview';
+import { ImageRegionDialog } from './ImageRegionDialog';
 import { InfoDialog } from './InfoDialog';
 import { Logo } from './Logo';
 import { SearchBar } from './SearchBar';
 import { ThemeToggle } from './ThemeToggle';
+import { useToast } from './Toasts';
 
 /** 首页快捷入口的「更多」菜单与信息弹窗；不包含任何外部计费链接。 */
 type InfoDialogKind = 'shortcuts' | 'about' | null;
@@ -20,6 +41,7 @@ interface HomeViewProps {
   onToggleTheme: () => void;
   onToggleAiMode: () => void;
   onSearch: (query: string) => void;
+  onImageSearch: (query: string, image: ImageQuery | null) => void;
   onOpenSettings: () => void;
   onAdvanced: () => void;
 }
@@ -55,13 +77,21 @@ export function HomeView({
   onToggleTheme,
   onToggleAiMode,
   onSearch,
+  onImageSearch,
   onOpenSettings,
   onAdvanced,
 }: HomeViewProps) {
+  const { pushToast } = useToast();
   const [appsOpen, setAppsOpen] = useState(false);
   const [infoDialog, setInfoDialog] = useState<InfoDialogKind>(null);
   const [searchActive, setSearchActive] = useState(false);
   const [history, setHistory] = useState<string[]>(() => loadHistory());
+  const [mode, setMode] = useState<'web' | 'images'>('web');
+  const [imageQuery, setImageQuery] = useState<ImageQuery | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
+  const [dropActive, setDropActive] = useState(false);
+  const [cropOpen, setCropOpen] = useState(false);
+  const imageJobRef = useRef(0);
   const appsRootRef = useRef<HTMLDivElement>(null);
   const appsButtonRef = useRef<HTMLButtonElement>(null);
   const appsMenuRef = useRef<HTMLDivElement>(null);
@@ -124,10 +154,111 @@ export function HomeView({
     event.currentTarget.querySelector<HTMLInputElement>('input')?.blur();
   };
 
+  const handleModeChange = (next: 'web' | 'images'): void => {
+    setMode(next);
+    setCropOpen(false);
+  };
+
+  const handleImageFile = useCallback(
+    async (file: File): Promise<void> => {
+      setMode('images');
+      const job = imageJobRef.current + 1;
+      imageJobRef.current = job;
+      setImageBusy(true);
+      try {
+        const prepared = await prepareImageFile(file);
+        if (imageJobRef.current !== job) return;
+        setImageQuery(prepared);
+        setCropOpen(false);
+      } catch (error) {
+        if (imageJobRef.current !== job) return;
+        pushToast(error instanceof Error ? error.message : '图片处理失败', 'error');
+      } finally {
+        if (imageJobRef.current === job) setImageBusy(false);
+      }
+    },
+    [pushToast],
+  );
+
+  const handleRemoveImage = (): void => {
+    imageJobRef.current += 1;
+    setImageBusy(false);
+    setImageQuery(null);
+    setCropOpen(false);
+  };
+
+  const handleConfirmRegion = (region: NormalizedRegion | undefined): void => {
+    setImageQuery((previous) => {
+      if (!previous) return previous;
+      const next = { ...previous };
+      if (region) next.region = region;
+      else delete next.region;
+      return next;
+    });
+  };
+
+  const handleQuerySubmit = useCallback(
+    (rawQuery: string): void => {
+      setSearchActive(false);
+      if (mode === 'images') {
+        if (imageBusy) {
+          pushToast('图片还在处理中，请稍候', 'info');
+          return;
+        }
+        onImageSearch(rawQuery.trim(), imageQuery);
+        return;
+      }
+      onSearch(rawQuery);
+    },
+    [imageBusy, imageQuery, mode, onImageSearch, onSearch, pushToast],
+  );
+
   const handleHistorySearch = (term: string): void => {
     setSearchActive(false);
+    if (mode === 'images') {
+      onImageSearch(term, imageQuery);
+      return;
+    }
     onSearch(term);
   };
+
+  const handleDragOver = (event: ReactDragEvent<HTMLDivElement>): void => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    setDropActive(true);
+  };
+
+  const handleDragLeave = (event: ReactDragEvent<HTMLDivElement>): void => {
+    const related = event.relatedTarget as Node | null;
+    if (related && event.currentTarget.contains(related)) return;
+    setDropActive(false);
+  };
+
+  const handleDrop = (event: ReactDragEvent<HTMLDivElement>): void => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    setDropActive(false);
+    const file = pickImageFromDataTransfer(event.dataTransfer);
+    if (!file) {
+      pushToast('请拖入 JPEG / PNG / GIF / WebP 图片', 'error');
+      return;
+    }
+    void handleImageFile(file);
+  };
+
+  useEffect(() => {
+    const handlePaste = (event: ClipboardEvent): void => {
+      if (event.defaultPrevented) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      const file = pickImageFromDataTransfer(event.clipboardData);
+      if (!file) return;
+      event.preventDefault();
+      void handleImageFile(file);
+    };
+    document.addEventListener('paste', handlePaste);
+    return () => document.removeEventListener('paste', handlePaste);
+  }, [handleImageFile]);
 
   const handleForgetHistory = (term: string): void => {
     setHistory(forgetSearch(term));
@@ -257,22 +388,98 @@ export function HomeView({
 
           <motion.div
             variants={itemVariants}
-            className="home-search"
+            className="home-modebar"
+            role="group"
+            aria-label="搜索类型"
+          >
+            <button
+              type="button"
+              className={classNames('home-modebar__item', mode === 'web' && 'home-modebar__item--active')}
+              data-testid="home-mode-web"
+              aria-pressed={mode === 'web'}
+              onClick={() => handleModeChange('web')}
+            >
+              <Globe size={16} aria-hidden="true" />
+              网页
+            </button>
+            <button
+              type="button"
+              className={classNames(
+                'home-modebar__item',
+                mode === 'images' && 'home-modebar__item--active',
+              )}
+              data-testid="home-mode-images"
+              aria-pressed={mode === 'images'}
+              onClick={() => handleModeChange('images')}
+            >
+              <ImageIcon size={16} aria-hidden="true" />
+              图片
+            </button>
+          </motion.div>
+
+          <motion.div
+            variants={itemVariants}
+            className={classNames('home-search', dropActive && 'home-search--dragover')}
             onFocus={handleSearchFocus}
             onBlur={handleSearchBlur}
             onKeyDown={handleSearchKeyDown}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
           >
             <SearchBar
               variant="hero"
               initialValue=""
-              onSearch={onSearch}
+              mode={mode}
+              onSearch={handleQuerySubmit}
+              onImageFile={(file) => {
+                void handleImageFile(file);
+              }}
+              allowEmptySubmit={mode === 'images' && (imageQuery !== null || imageBusy)}
               onAdvanced={onAdvanced}
               aiMode={aiMode}
               onToggleAiMode={onToggleAiMode}
             />
 
+            {dropActive ? (
+              <div className="home-search__drop" aria-hidden="true">
+                <ImageIcon size={20} aria-hidden="true" />
+                松开以图片搜索
+              </div>
+            ) : null}
+
             <AnimatePresence initial={false}>
-              {searchActive ? (
+              {mode === 'images' && imageBusy ? (
+                <motion.div
+                  key="image-processing"
+                  className="image-query image-query--busy"
+                  initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                  transition={{ duration: 0.2, ease: 'easeOut' }}
+                >
+                  <LoaderCircle className="image-query__spinner" size={18} aria-hidden="true" />
+                  正在处理图片…
+                </motion.div>
+              ) : mode === 'images' && imageQuery ? (
+                <motion.div
+                  key="image-preview"
+                  initial={{ opacity: 0, y: -8, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                  transition={{ duration: 0.25, ease: 'easeOut' }}
+                >
+                  <ImageQueryPreview
+                    image={imageQuery}
+                    onRemove={handleRemoveImage}
+                    onEditRegion={() => setCropOpen(true)}
+                  />
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+
+            <AnimatePresence initial={false}>
+              {searchActive && !(mode === 'images' && (imageQuery || imageBusy)) ? (
                 <motion.section
                   className="home-history"
                   aria-label="最近搜索"
@@ -405,6 +612,13 @@ export function HomeView({
         </p>
         <p className="info-dialog__meta">版本 v1 · 按成功请求计费</p>
       </InfoDialog>
+
+      <ImageRegionDialog
+        open={cropOpen}
+        image={imageQuery}
+        onClose={() => setCropOpen(false)}
+        onConfirm={handleConfirmRegion}
+      />
     </div>
   );
 }
